@@ -1521,7 +1521,7 @@ test('weekly summary returns the collectMacros shape with no writes', routeTestO
     assert.equal(data.status, 'ok');
     assert.deepEqual(data.targets, { calories: 2000, protein: 140, fiber: null, sleepHours: null });
     assert.deepEqual(Object.keys(data.current), ['days', 'loggedDays', 'completeDays', 'avgCalories', 'avgProtein',
-      'avgFiber', 'weight', 'waistIn', 'sleepNights', 'avgSleepHours', 'sleepScore', 'readinessScore', 'avgSteps', 'health']);
+      'avgFiber', 'weight', 'waistIn', 'alcohol', 'sleepNights', 'avgSleepHours', 'sleepScore', 'readinessScore', 'avgSteps', 'health']);
     // Oura slots stay null; Apple Health metrics are nested under health.
     assert.equal(data.current.avgSteps, null);
     assert.equal(data.current.readinessScore, null);
@@ -1558,8 +1558,10 @@ test('weekly summary returns the collectMacros shape with no writes', routeTestO
       avgOxygenSaturationPct: null
     });
     assert.equal(data.current.days.length, 7);
-    assert.deepEqual(data.current.days[0], { date: '2026-11-02', state: 'unlogged', calories: null, protein: null, carbs: null, fat: null, fiber: null });
-    assert.deepEqual(data.current.days[1], { date: '2026-11-03', state: 'complete', calories: 2050, protein: 125, carbs: 290, fat: 90, fiber: 12 });
+    assert.deepEqual(data.current.days[0], { date: '2026-11-02', state: 'unlogged', calories: null, protein: null, carbs: null, fat: null, fiber: null, alcoholKcal: null });
+    assert.deepEqual(data.current.days[1], { date: '2026-11-03', state: 'complete', calories: 2050, protein: 125, carbs: 290, fat: 90, fiber: 12, alcoholKcal: 0 });
+    // Rows from before the alcohol estimate carry no alcohol fields: zero, not an error.
+    assert.deepEqual(data.current.alcohol, { days: 0, drinks: 0, kcal: 0 });
     assert.equal(data.current.days[2].state, 'partial');
     assert.equal(data.current.days[2].fiber, null); // fiber shown only with full coverage
     assert.equal(data.current.days[3].state, 'complete'); // explicit state without entries
@@ -1579,7 +1581,7 @@ test('weekly summary returns the collectMacros shape with no writes', routeTestO
     assert.equal(data.previous.avgFiber, null); // 1 of 2 entries had fiber
     assert.equal(data.previous.waistIn, null);
     assert.deepEqual(data.change, {
-      avgCalories: 100, avgProtein: 14, weight: -1.6, avgSleepHours: 0.8, sleepScore: null,
+      avgCalories: 100, avgProtein: 14, weight: -1.6, avgSleepHours: 0.8, alcoholKcal: 0, sleepScore: null,
       health: { avgSteps: 3001, avgRestingHeartRate: -2.4, avgHrvMs: 5, avgDistanceMiles: 2.5, avgHeartRateBpm: -4 }
     });
   } finally {

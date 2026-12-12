@@ -1070,6 +1070,15 @@ test('weekly summary rows match the weekly-review collector on PostgreSQL', { sk
                     VALUES ($1, 'late', 1, 5000, 0, 0, 0, '2026-11-02T06:00:00Z')`, [userId]);
   await pool.query(`INSERT INTO entries (user_id, item_name, quantity, calories, protein, carbs, fat, consumed_at, deleted_at)
                     VALUES ($1, 'oops', 1, 9999, 0, 0, 0, '2026-10-27T17:00:00Z', now())`, [userId]);
+  // Drinks: a glass of wine (125 kcal, 4 g carbs) and a spirit with no macros
+  // count for what their macros don't explain; a food whose name only looks
+  // like a drink, and an unnamed calorie-only entry, add nothing.
+  await pool.query(`INSERT INTO entries (user_id, item_name, quantity, calories, protein, carbs, fat, consumed_at) VALUES
+                    ($1, 'Pinot Noir, 5 oz', 1, 125, 0, 4, 0, '2026-10-30T23:00:00Z'),
+                    ($1, 'Bourbon', 1, 100, 0, 0, 0, '2026-10-30T23:30:00Z'),
+                    ($1, 'Apple cider vinegar', 1, 3, 0, 0.1, 0, '2026-10-30T17:00:00Z'),
+                    ($1, 'Ginger snack, quick add', 1, 200, 0, 0, 0, '2026-10-30T18:00:00Z'),
+                    ($1, 'Red wine', 1, 125, 0, 4, 0, '2026-10-21T23:00:00Z')`, [userId]);
   await pool.query(`INSERT INTO macro_targets (user_id, macro, effective_date, target) VALUES
                     ($1,'calories','2026-09-01',2000), ($1,'protein','2026-09-01',130), ($1,'protein','2026-10-28',140),
                     ($1,'protein','2026-11-05',150)`, [userId]);
@@ -1115,6 +1124,11 @@ test('weekly summary rows match the weekly-review collector on PostgreSQL', { sk
   assert.equal(r.targets.fiber, null); // no default filled in
   assert.equal(r.current.waistIn.latest, 33.75);
   assert.equal(r.change.weight, -1.2);
+  assert.deepEqual(r.current.alcohol, { days: 1, drinks: 2, kcal: 209 }); // 109 + 100, on Oct 30
+  assert.equal(r.current.days[4].alcoholKcal, 209);
+  assert.equal(r.current.days[0].alcoholKcal, 0);
+  assert.deepEqual(r.previous.alcohol, { days: 1, drinks: 1, kcal: 109 });
+  assert.equal(r.change.alcoholKcal, 100);
   assert.equal(r.current.sleepScore, null);
   assert.equal(r.current.sleepNights, 1); // Oct 27 local: 7.0 + 1.5 summed
   assert.equal(r.current.avgSleepHours, 8.5);
