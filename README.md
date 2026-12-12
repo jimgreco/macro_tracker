@@ -179,6 +179,11 @@ plus `getWeeklySummaryRows` in `src/db.js` (one `READ ONLY` snapshot).
   missing or wrong token, it returns the normal API 404. Sessions and normal
   `api_tokens` are never accepted on it, and its token works nowhere else except
   `GET /api/checkin-evidence` below (same account, also read-only).
+- `current.alcohol` / `previous.alcohol` (`{days, drinks, kcal}`), each day's `alcoholKcal` and
+  `change.alcoholKcal` are an estimate and a floor: for entries whose name reads as an
+  alcoholic drink (`ALCOHOL_NAME_PATTERN` in `src/db.js`), the calories that protein, carbs
+  and fat do not account for (20 kcal or more). A drink inside a meal's name, or not
+  logged, is not counted.
 - `week` must be a Monday (`400` otherwise). `200` responses are `Cache-Control: no-store`
   and report Monday–Sunday plus the previous week in the user's saved timezone;
   averages use Complete days only. An unknown email returns `data.status: "no-account"`.

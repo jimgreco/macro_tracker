@@ -6186,6 +6186,15 @@ async function getCheckinEvidenceRows(email, { startDay, endDay }) {
 // Read-only rows for GET /api/weekly-summary (see src/weekly-summary.js).
 // SQL mirrors the weekly-review collector. One READ ONLY snapshot, so
 // PostgreSQL itself rejects any write and every query sees the same data.
+// Entry names that read as an alcoholic drink (a POSIX regex, matched without
+// case). Only such entries count toward the weekly summary's alcohol estimate,
+// and only for the calories their macros leave unexplained, so a name that
+// matches by accident ("apple cider vinegar") adds nothing.
+const ALCOHOL_NAME_PATTERN = '\\m(wine|beer|champagne|prosecco|cava|rosé|cocktail|whiske?y|bourbon|scotch|vodka|gin|tequila|mezcal|rum|sake|'
+  + 'martini|negroni|margarita|manhattan|old fashioned|spritz|ipa|lager|pilsner|stout|cider|cognac|brandy|amaro|vermouth|sherry|'
+  + 'pinot|chardonnay|cabernet|merlot|riesling|sauvignon|syrah|zinfandel|malbec|burgundy|bordeaux|barolo|barbaresco|chianti|rioja|'
+  + 'nebbiolo|sancerre|chablis|liqueur|aperol|mimosa|bellini|sangria|hard seltzer)\\M';
+
 async function getWeeklySummaryRows(email, { startDay, endDay }) {
   const client = await pool.connect();
   try {
@@ -6207,12 +6216,20 @@ async function getWeeklySummaryRows(email, { startDay, endDay }) {
               SUM(calories)::float8 AS calories, SUM(protein)::float8 AS protein,
               SUM(carbs)::float8 AS carbs, SUM(fat)::float8 AS fat,
               SUM(fiber)::float8 AS fiber, COUNT(fiber)::int AS fiber_known,
-              COUNT(*)::int AS entries
+              COUNT(*)::int AS entries,
+              -- Estimated alcohol: for an entry whose name reads as a drink, the
+              -- calories its protein, carbs and fat do not account for.
+              COALESCE(SUM(calories - 4 * protein - 4 * carbs - 9 * fat) FILTER (
+                WHERE item_name ~* $5 AND calories - 4 * protein - 4 * carbs - 9 * fat >= 20
+              ), 0)::float8 AS alcohol_kcal,
+              COUNT(*) FILTER (
+                WHERE item_name ~* $5 AND calories - 4 * protein - 4 * carbs - 9 * fat >= 20
+              )::int AS alcohol_entries
          FROM entries
         WHERE user_id = $1 AND deleted_at IS NULL
           AND (consumed_at AT TIME ZONE $2)::date BETWEEN $3::date AND $4::date
         GROUP BY 1`,
-      [user.id, timezone, startDay, endDay]
+      [user.id, timezone, startDay, endDay, ALCOHOL_NAME_PATTERN]
     );
     const states = await client.query(
       `SELECT to_char(local_date, 'YYYY-MM-DD') AS day, state

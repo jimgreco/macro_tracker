@@ -64,7 +64,9 @@ function summarizeWeek(week, rows) {
       carbs: t ? round(t.carbs) : null,
       fat: t ? round(t.fat) : null,
       // Fiber shows only when every entry that day has it.
-      fiber: t && t.fiber_known === t.entries ? round(t.fiber) : null
+      fiber: t && t.fiber_known === t.entries ? round(t.fiber) : null,
+      // Estimated; null when the day has no entries.
+      alcoholKcal: t ? round(t.alcohol_kcal ?? 0) : null
     };
   });
   const complete = days.filter((d) => d.state === 'complete' && d.calories != null);
@@ -89,6 +91,14 @@ function summarizeWeek(week, rows) {
     waistIn: latestWaist
       ? { latest: round(latestWaist.value_cm / CM_PER_IN, 2), method: latestWaist.method, day: latestWaist.day }
       : null,
+    // An estimate and a floor: entries named as a drink, for the calories their
+    // protein, carbs and fat leave unexplained. A drink logged inside a meal's
+    // name, or not logged, is not in it.
+    alcohol: {
+      days: days.filter((d) => d.alcoholKcal > 0).length,
+      drinks: rows.totals.filter((t) => t.day >= week.start && t.day <= week.end).reduce((n, t) => n + (t.alcohol_entries ?? 0), 0),
+      kcal: round(days.reduce((n, d) => n + (d.alcoholKcal ?? 0), 0))
+    },
     // Apple Health / manual sleep: nights with any logged sleep, and their mean.
     sleepNights: nights.length,
     avgSleepHours: round(mean(nights.map((r) => r.hours)), 1),
@@ -122,6 +132,7 @@ function buildMacrosSummary(rows, { week, prev }) {
       avgProtein: delta(current.avgProtein, previous.avgProtein),
       weight: delta(current.weight.avg, previous.weight.avg, 1),
       avgSleepHours: delta(current.avgSleepHours, previous.avgSleepHours, 1),
+      alcoholKcal: delta(current.alcohol.kcal, previous.alcohol.kcal),
       sleepScore: delta(current.sleepScore, previous.sleepScore),
       health: current.health && previous.health
         ? {
