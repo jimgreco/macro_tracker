@@ -16,8 +16,8 @@ npm run test:check      # syntax checks plus unit tests, no database needed
 When you touched `src/db.js` or a migration, also:
 ```bash
 npm run db:up
-npm run test:db:integration
-npm run test:db:upgrade
+TEST_DATABASE_URL=postgres://... npm run test:db:integration          # skipped unless set
+TEST_UPGRADE_DATABASE_URL=postgres://... npm run test:db:upgrade      # skipped unless set; a separate empty database
 ```
 
 
@@ -42,7 +42,7 @@ In a browser at phone width first, then desktop:
 
 - Log a meal by text and see it parsed; edit it in its modal; combine two entries into a meal and split them again.
 - Quick Add from the dropdown.
-- Tabs in order: Macros, Workouts, Weight, Health. Each period toggle (week, month, year) redraws its chart, and chart tooltips work on hover and tap.
+- Tabs in order: Today, Macros, Workouts, Health, Insights (Weight is a Health subtab). Each period toggle (week, month, year) redraws its chart, and chart tooltips work on hover and tap.
 - Entry display reads like `28g protein · 12g carbs · 6g fat` and `220 cal`.
 - A meal photo preview shows. It must be a `data:` URL; `blob:` is blocked by the CSP.
 - Read the console for CSP violations and errors.
@@ -52,7 +52,7 @@ In a browser at phone width first, then desktop:
 
 - `npm run test:check` passes; database tests pass if you touched queries or schema; `npm run test:e2e` passes for UI changes.
 - You saw the change in the browser, and in the simulator for native changes.
-- Daily boundaries still follow `America/New_York`.
+- Daily boundaries still follow the resolved timezone (explicit `tz`, then the saved `users.timezone`, then `America/New_York`).
 - Deleted rows stay soft-deleted and every new SELECT filters `deleted_at IS NULL`.
 
 If the session has no Xcode or simulator (a Linux cloud session), run every check above that does not need one and say plainly in your report that the native check was not run.
