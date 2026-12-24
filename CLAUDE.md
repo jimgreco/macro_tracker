@@ -19,7 +19,7 @@ Full-stack macro/nutrition tracking web app with iOS companion. Node.js + Expres
 ```bash
 npm run db:up       # Start PostgreSQL via Docker
 cp .env.example .env  # Configure env vars
-npm run check       # Initialize DB schema
+npm run check       # Read-only schema compatibility check
 npm run db:seed:local  # Optional: seed preview data
 npm run dev         # Start with file watcher
 ```
@@ -47,7 +47,7 @@ Set `LOCAL_AUTH_BYPASS=true` in `.env` to skip Google/Apple OAuth setup locally.
 | `src/db.js` | All PostgreSQL queries |
 | `src/parser.js` | Claude meal/workout parsing |
 | `src/ai-client.js` | Shared Claude structured-output client (model, refusal fallbacks, schema sanitizing) |
-| `public/script.js` | Frontend SPA logic (~4,800 lines) |
+| `public/script.js` | Frontend SPA logic (~9,900 lines) |
 | `public/index.html` | Main app HTML |
 | `public/login.html` | Login page (Google + Apple buttons) |
 | `public/login.js` | Login page behavior |
@@ -78,7 +78,6 @@ APPLE_REDIRECT_URI=      # Apple callback URL
 APPLE_BUNDLE_ID=         # iOS app bundle ID (for mobile token verification)
 STRIPE_SECRET_KEY=       # Stripe secret key
 STRIPE_WEBHOOK_SECRET=   # Stripe webhook signing secret
-STRIPE_PRO_PRICE_ID=     # Stripe Price ID for the Pro plan
 ```
 
 See `.env.example` for full list.
@@ -107,19 +106,19 @@ Run `npm run test:check` for fast syntax + test pass (no database required).
 - **GDPR**: `GET /api/v1/account/export` (full data dump), `DELETE /api/v1/account` (hard delete all data).
 - **Pagination**: `getDashboard()` and `listWorkoutEntries()` accept `{ limit, offset }`, responses include `pagination` object.
 - **Stripe billing**: Webhook registered BEFORE `express.json()` for raw body access. Handles `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`. Plan gating infrastructure exists but is currently disabled (no upgrade restrictions).
-- **Database**: Schema auto-created on startup. Tables include `users`, `user_identities`, `entries`, `saved_items`, `macro_targets`, `weight_entries`, `workout_entries`, `sexual_activity_entries`, `sleep_entries`, `weight_targets`, `analysis_reports`, `api_tokens`, `audit_log`, `subscriptions`, `billing_events`, and `daily_usage_counts`.
-- **API**: REST endpoints under `/api/v1/`. Rate-limited parse endpoints (15 req/min). See `src/server.js` for full route list.
+- **Database**: Runtime startup only checks the schema contract (no DDL); `npm run db:migrate` initializes an empty database. Tables include `users`, `user_identities`, `entries`, `saved_items`, `macro_targets`, `weight_entries`, `workout_entries`, `sexual_activity_entries`, `sleep_entries`, `weight_targets`, `analysis_reports`, `api_tokens`, `audit_log`, `subscriptions`, `billing_events`, and `daily_usage_counts`.
+- **API**: REST endpoints under `/api/v1/`. Rate-limited parse endpoints (`parse-meal` 15 req/min, `parse-workout` 30 req/min). See `src/server.js` for full route list.
 - **Frontend**: Single HTML page (`public/index.html`) with all state in `public/script.js`.
 - **Modal-based editing**: All editing (entries, meals, quick adds, weight, workouts) uses modal popups (`showEntryModal`, `showCombineModal`, `showWeightEditModal`, `showWorkoutEditModal`). Target editing also uses modals: `showEditTargetsModal` (macro targets), `showWeightTargetModal` (weight target + date), `showWorkoutTargetModal` (workouts/week + calories/week). Each is accessed via "(edit targets)" or "(edit target)" links in the Logged Entries heading of each tab. No inline edit rows remain.
 - **Macro targets**: Stored in `macro_targets` table. Valid macros: `calories`, `protein`, `carbs`, `fat`, `workouts`, `workout_calories`. Defaults via `getMacroTargets()`.
-- **Timezone**: All database date grouping uses `AT TIME ZONE 'America/New_York'` (Eastern time) so daily boundaries align with the user's local day.
+- **Timezone**: Database date grouping uses `AT TIME ZONE` with the resolved timezone (explicit `tz`, then the saved `users.timezone`, then `America/New_York`) so daily boundaries align with the user's local day.
 - **Chart tooltips**: All charts (macros trend, weight, workout calories) support hover/click/touch tooltips via `bindSimpleChartTooltip()`. Tooltip threshold is 40px for hover, 42px for click/touch.
 - **Weight chart**: `drawSimpleLineChart` on `#weight-canvas` shows weight trend with average and target lines. Weight page has period toggles (week/month/year).
 - **Workout stats**: Workout page shows stats chips (workouts/week, cal burned/week) with target values and a data source note. Workout graphs (occurrence + calories) have been removed.
-- **Tab order**: Macros, Workouts, Weight, Health.
+- **Tab order**: Today, Macros, Workouts, Health, Insights. Weight is a subtab of Health.
 - **Branding**: App name is "DailyMacros" with an abstract macro plate logo icon.
 - **Meal grouping**: Entries can be combined into meals via `meal_group` UUID. API endpoints: `POST /api/entries/combine`, `POST /api/meal-group/:id/split`, `POST /api/entries/:id/remove-from-group`, `PUT /api/meal-group/:id/scale`.
-- **Health tab**: Contains two sub-sections separated by `health-section-divider` headings: "Sexual Activity" (log activity type, logged entries, weekly snapshot graph) and "Sleep" (log hours + wake-ups, sleep log, weekly snapshot graph with average line). Sleep entries store `duration_hours` (decimal) and `wake_ups` (integer). Both sections have week/month/year period toggles. Sleep data is included in the Analysis section. Edit modals: `showHealthEditModal` (sexual activity), `showSleepEditModal` (sleep — date/time on row 1, hours + wake-ups on row 2).
+- **Health tab**: Has internal subtabs (`health-subnav-btn`): Weight, Sleep, Activity and the optional Sex page. "Sexual Activity" has log activity type, logged entries and a weekly snapshot graph; "Sleep" has log hours + wake-ups, a sleep log and a weekly snapshot graph with average line. Sleep entries store `duration_hours` (decimal) and `wake_ups` (integer). Both sections have week/month/year period toggles. Sleep data is included in the Analysis section. Edit modals: `showHealthEditModal` (sexual activity), `showSleepEditModal` (sleep — date/time on row 1, hours + wake-ups on row 2).
 - **Macro display format**: Logged entries show explicit labels: `28g protein · 12g carbs · 6g fat`. Calories shown as `220 cal`. Quick Add dropdown uses abbreviated format: `260cal/24P/12C/6F` (compact for space).
 - **Entry multi-select**: Custom-styled checkboxes (neon accent, `appearance: none`) hidden by default behind "(edit)" link in table header. Toggle adds `.editing` class to `#entries-by-day`. Sub-item checkboxes are indented within meal groups. Mobile-friendly tap targets for both edit link and checkboxes. Selection modes: meals, items, sub-items (no mixing). Action bar appears with context-sensitive buttons (Edit, Delete, Combine, Split, Remove).
 
@@ -134,7 +133,7 @@ SwiftUI app targeting iOS 17+. Uses token-based auth (either via Sign in with Ap
 | `APIClient.swift` | Singleton API client, all REST endpoints, Keychain, offline mutation queue flushing |
 | `Models.swift` | Codable response types |
 | `LoginView.swift` | Sign in with Apple + token-based login |
-| `MainTabView.swift` | Tab navigation (Macros, Workouts, Weight, Sleep, optional Sexual Activity, Analysis, Settings) |
+| `MainTabView.swift` | Tab navigation (Today, Macros, Workouts, Health, Insights); Settings stays behind the account avatar |
 | `OnboardingView.swift` | First-run target setup and reminder opt-in |
 | `MacrosView.swift` | Meal logging, parsing, barcode lookup, dashboard with macro progress bars |
 | `BarcodeScannerView.swift` | AVFoundation barcode scanner used by meal logging |
@@ -142,7 +141,7 @@ SwiftUI app targeting iOS 17+. Uses token-based auth (either via Sign in with Ap
 | `WorkoutsView.swift` | Workout logging/parsing, intensity cards |
 | `SettingsView.swift` | Account, subscription, reminder controls, pending-log sync, data and diagnostics export, delete account |
 | `ReminderScheduler.swift` | Local daily log notification scheduling |
-| `OfflineMutationStore.swift` | UserDefaults-backed pending mutation queue |
+| `OfflineMutationStore.swift` | File-protected pending mutation queue (`pending-mutations-v3.json`) |
 | `Diagnostics.swift` | Local diagnostic event log and export text |
 
 The iOS app communicates with the backend via Bearer token auth. Sign in with Apple sends the identity token to `/auth/apple/mobile` which verifies it and returns an API token stored in Keychain.
