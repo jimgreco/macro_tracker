@@ -80,7 +80,7 @@ npm run test:check
 ```
 
 What it runs:
-- JS syntax checks for `public/login.js`, `public/script.js`, and `src/server.js`
+- JS syntax checks for `public/login.js`, `public/today-state.js`, `public/coach-rules.js`, `public/script.js`, `src/today-summary.js`, and `src/server.js`
 - Backend, web, release, and iOS source regression tests that do not require Postgres or OAuth
 
 If you want a full runtime test, start Postgres (`npm run db:up`), prepare its schema with `npm run db:migrate`, then run `npm start`.
@@ -96,8 +96,8 @@ PostgreSQL, Docker, browser/accessibility, and iOS gates; only on `main` does it
 then call the EC2 server release and the TestFlight workflow. The EC2 deploy calls the shared, commit-pinned
 `jimgreco/release-tools` server release (manifest `.github/release/server.json`):
 it pushes an exact-commit ARM64 image to GHCR and replaces only the `macros`
-container on the host after a drift check and a verified database backup, then
-confirms the public `/version`. Uptime is monitored by the shared check in
+container on the host after a drift check, then requires `/healthz` and the exact
+build from `/version` inside the container. Uptime is monitored by the shared check in
 `jimgreco/consolidated-deploy`; `scripts/production-smoke.sh` can be run by hand.
 
 Required GitHub Actions secrets for deploy:
@@ -118,7 +118,7 @@ For the current EC2/Docker Compose deployment set:
 Operational safeguards:
 - `GET /healthz` performs a live `SELECT 1` against PostgreSQL and returns `503` if the database is unavailable.
 - `GET /version` exposes app version, build SHA, Node version, and start time for smoke checks and support.
-- The release pins the SSH host key from `EC2_SSH_KNOWN_HOSTS` and fails if the exact build is not healthy and publicly reported by `/version`.
+- The release pins the SSH host key from `EC2_SSH_KNOWN_HOSTS` and fails if the exact build is not healthy and reported by `/version` inside the container.
 - `scripts/production-smoke.sh` runs production smoke checks on demand; uptime is monitored by the shared check in `jimgreco/consolidated-deploy`.
 - Authenticated production smoke checks use the configured smoke account to exercise disposable meal, quick-add, weight, sleep, and optional sexual-activity create/update/delete journeys, then clean up created records.
 - Nightly backups: the shared nightly off-server backup in `jimgreco/consolidated-deploy` (timer `backup-pilot-macrovana` on the host) takes a verified `pg_dump` and uploads it to S3; the AWS DLM policy also retains 7 daily EBS snapshots.

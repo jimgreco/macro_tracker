@@ -105,7 +105,8 @@ gh secret list
 ## Deploy
 Push or merge to `main`. After `verify`, the workflow will:
 1. Build and push `ghcr.io/jimgreco/macro_tracker:<sha>` (linux/arm64).
-2. Read the live `https://macrovana.com/version` `appBuild` for the log.
+2. Refuse to roll backwards (`refuse_backwards` in the manifest; the live build
+   is read from the host's image tags, not a public endpoint).
 3. Pipe release-tools `server/release.py` over the pinned SSH connection. It
    takes both host release locks, rebuilds the Compose invocation recorded on
    the running `macros` container (reconstructing the `APP_BUILD` interpolation
@@ -113,12 +114,12 @@ Push or merge to `main`. After `verify`, the workflow will:
    image, writes `~/deploy/releases/macros-image-<sha>.json` (image and
    `APP_BUILD=<sha7>` only; older `app-release-*.json` overlays are dropped
    from the chain only if nothing else changes), tags the previous image
-   `macros-rollback:<time>-<container>`, takes a verified `pg_dump -Fc` of
-   `macro_tracker` into `~/deploy/backups/macros/macros-*-before-<sha>.dump`,
-   then recreates only `macros` with `--no-deps --no-build`.
+   `macros-rollback:<time>-<container>`, then recreates only `macros` with
+   `--no-deps --no-build`. There is no pre-release database dump; the nightly
+   backup above covers the database.
 4. Require `/healthz` and `/version` `appBuild == <sha7>` inside the container,
-   rolling back to the previous image on failure, then confirm the public
-   `/version` reports the new build. Records: `~/deploy/release-records/macros-<sha>.json`.
+   rolling back to the previous image on failure. There is no public `/version`
+   check after the release. Records: `~/deploy/release-records/macros-<sha>.json`.
 5. The release itself does not run `scripts/production-smoke.sh`; run it by hand
    when needed. Uptime is monitored by the shared check in `jimgreco/consolidated-deploy`.
 

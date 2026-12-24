@@ -110,7 +110,7 @@ If Docker is unavailable locally but Homebrew Postgres binaries exist, a throwaw
 | `src/db.js` | All PostgreSQL queries |
 | `src/parser.js` | Claude meal/workout parsing |
 | `src/ai-client.js` | Shared Claude structured-output client (model, refusal fallbacks, schema sanitizing) |
-| `public/script.js` | Frontend SPA logic (~4,800 lines) |
+| `public/script.js` | Frontend SPA logic (~9,900 lines) |
 | `public/index.html` | Main app HTML |
 | `public/login.html` | Login page (Google + Apple buttons) |
 | `public/login.js` | Login page behavior |
@@ -212,9 +212,9 @@ When asked to deploy or "push live", always run these steps in order — no skip
 2. **`git add`** all changed files relevant to the work
 3. **Update `AGENTS.md`** if anything was learned (new gotchas, architecture decisions, changed patterns) — then `git add AGENTS.md`
 4. **`git commit`** with a clear message describing what changed and why
-5. **`git push origin main`** — GitHub Actions runs all required gates; dispatch deployment and TestFlight separately only after the release safety gate and applicable approvals
+5. **`git push origin main`** — GitHub Actions runs all required gates and, once `verify` passes, deploys to EC2 and uploads to TestFlight
 
-`verify.yml` retains diagnostics for failed gates. The `server` job calls release-tools' `server-release.yml` with `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` and `EC2_SSH_KNOWN_HOSTS`: it publishes the image to GHCR, then `release.py` on the host refuses live Compose drift, takes a verified `pg_dump` of `macro_tracker`, writes `~/deploy/releases/macros-image-<sha>.json` (image + `APP_BUILD` only), recreates only `macros` (`--no-deps --no-build`, rollback image tagged) and requires `/healthz` plus `/version` `appBuild == <sha7>` inside the container, rolling back on failure. It runs no migrations: production schema changes stay the separate owner-run `npm run db:migrate` with `MIGRATION_DATABASE_URL`, before the release. release-tools then confirms the public `/version`; `scripts/production-smoke.sh` is run by hand, not by the release; uptime is monitored by the shared check in `jimgreco/consolidated-deploy`. Configure and verify strict main protection only after the `verify / Required Checks` context has completed successfully; see `docs/ci-release-gates.md`. GitHub only enables `allow_fork_syncing` for a read-only locked branch, so the current writable protected-main policy must keep both `lock_branch` and `allow_fork_syncing` false.
+`verify.yml` retains diagnostics for failed gates. The `server` job calls release-tools' `server-release.yml` with `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` and `EC2_SSH_KNOWN_HOSTS`: it publishes the image to GHCR, then `release.py` on the host refuses live Compose drift, refuses to roll backwards (`refuse_backwards`), writes `~/deploy/releases/macros-image-<sha>.json` (image + `APP_BUILD` only), recreates only `macros` (`--no-deps --no-build`, rollback image tagged) and requires `/healthz` plus `/version` `appBuild == <sha7>` inside the container, rolling back on failure. It runs no migrations: production schema changes stay the separate owner-run `npm run db:migrate` with `MIGRATION_DATABASE_URL`, before the release. There is no pre-release database dump and no public `/version` check after the release; `scripts/production-smoke.sh` is run by hand, not by the release; uptime is monitored by the shared check in `jimgreco/consolidated-deploy`. Configure and verify strict main protection only after the `verify / Required Checks` context has completed successfully; see `docs/ci-release-gates.md`. GitHub only enables `allow_fork_syncing` for a read-only locked branch, so the current writable protected-main policy must keep both `lock_branch` and `allow_fork_syncing` false.
 
 ## Content Security Policy
 
