@@ -34,5 +34,6 @@ certs/*.p8
 !.elasticbeanstalk/*.global.yml
 
 # LLM Code
-.claude/
+.claude/*
+!.claude/skills/
 .codex/
