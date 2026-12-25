@@ -547,6 +547,19 @@ final class QuickAddListTests: XCTestCase {
         let list = QuickAddTemplate.list(savedItems: [saved(1, "Rice", components: [part])], entries: [entry(1, "Rice", hoursAgo: 1)], now: now)
         XCTAssertEqual(list.count, 2)
     }
+    func testSavedItemsCarryTheServersLastUsedDate() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let json = #"[{"id":1,"name":"Rice","quantity":1,"unit":"bowl","calories":200,"protein":10,"carbs":20,"fat":5,"usageCount":3,"lastUsedAt":"2026-12-20T12:00:00.000Z"},{"id":2,"name":"Stew","quantity":1,"unit":"bowl","calories":200,"protein":10,"carbs":20,"fat":5,"usageCount":0,"lastUsedAt":null},{"id":3,"name":"Tea","quantity":1,"unit":"cup","calories":2,"protein":0,"carbs":0,"fat":0,"usageCount":1}]"#
+        let items = try JSONDecoder().decode([SavedItem].self, from: Data(json.utf8))
+        let christmas = ISO8601DateFormatter().date(from: "2026-12-25T12:00:00Z")!
+        let list = QuickAddTemplate.list(savedItems: items, entries: nil, now: christmas)
+        XCTAssertEqual(list.map { $0.lastUsedText(now: christmas, calendar: utc) },
+                       ["Last used Dec 20", "Never used", nil])
+        XCTAssertEqual(list[0].lastUsedText(now: ISO8601DateFormatter().date(from: "2026-12-20T23:00:00Z")!, calendar: utc), "Last used today")
+        XCTAssertEqual(list[0].lastUsedText(now: ISO8601DateFormatter().date(from: "2026-12-21T01:00:00Z")!, calendar: utc), "Last used yesterday")
+        XCTAssertEqual(list[0].lastUsedText(now: ISO8601DateFormatter().date(from: "2027-01-05T12:00:00Z")!, calendar: utc), "Last used Dec 20, 2026")
+    }
     func testOnlySavedItemsBeforeTheDayHasLoaded() {
         XCTAssertEqual(QuickAddTemplate.list(savedItems: [saved(1, "Rice")], entries: nil, now: now).map(\.id), ["saved-1"])
     }

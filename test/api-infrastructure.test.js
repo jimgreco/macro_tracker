@@ -211,7 +211,7 @@ test('saved quick-add meals preserve component rows', () => {
   assert.ok(db.includes('ALTER TABLE saved_items ADD COLUMN IF NOT EXISTS components JSONB'));
   assert.ok(db.includes('function normalizeSavedItemComponents'));
   assert.ok(db.includes('INSERT INTO saved_items (user_id, name, quantity, unit, calories, protein, carbs, fat, components, source, source_detail, fiber)'));
-  assert.ok(db.includes('SELECT id, name, quantity, unit, calories, protein, carbs, fat, fiber, components,\n            source, source_detail AS "sourceDetail"'));
+  assert.ok(db.includes('SELECT s.id, s.name, s.quantity, s.unit, s.calories, s.protein, s.carbs, s.fat, s.fiber, s.components,\n            s.source, s.source_detail AS "sourceDetail"'));
   assert.ok(db.includes('const mealGroup = components.length > 1 ? crypto.randomUUID() : null'));
   assert.ok(db.includes('meal_group,\n             meal_name,\n             meal_quantity,\n             meal_unit'));
   assert.ok(server.includes('function validateSavedItemComponents'));
@@ -348,7 +348,7 @@ test('SELECT queries filter out soft-deleted rows', () => {
   const db = read('src/db.js');
 
   // listSavedItems
-  assert.ok(db.includes('WHERE user_id = $1 AND deleted_at IS NULL\n     ORDER BY lower(name)'));
+  assert.ok(db.includes('WHERE s.user_id = $1 AND s.deleted_at IS NULL\n     ORDER BY lower(s.name)'));
   // listWeightEntries
   assert.ok(db.includes('WHERE user_id = $1 AND deleted_at IS NULL\n       AND logged_at >='));
   // listWorkoutEntries

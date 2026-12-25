@@ -68,6 +68,8 @@ struct QuickAddTemplate: Identifiable {
     var sourceDetail: String? = nil
     let components: [SavedItemComponent]
     let lastUsedAt: String?
+    /// A saved item that has never been logged.
+    let neverUsed: Bool
     let searchText: String
 
     var isSaved: Bool { savedItemId != nil }
@@ -117,7 +119,8 @@ struct QuickAddTemplate: Identifiable {
         fiber: Double? = nil,
         sourceDetail: String? = nil,
         components: [SavedItemComponent] = [],
-        lastUsedAt: String?
+        lastUsedAt: String?,
+        neverUsed: Bool = false
     ) {
         self.id = id
         self.savedItemId = savedItemId
@@ -132,6 +135,7 @@ struct QuickAddTemplate: Identifiable {
         self.sourceDetail = sourceDetail
         self.components = components
         self.lastUsedAt = lastUsedAt
+        self.neverUsed = neverUsed
         self.searchText = [
             name,
             unit,
@@ -156,6 +160,20 @@ enum EntryTimestamp {
 }
 
 extension QuickAddTemplate {
+    /// "Last used today", "Last used Dec 20", "Last used Dec 20, 2025". Without a date,
+    /// a saved item that was never logged reads "Never used" and anything else has no text.
+    func lastUsedText(now: Date, calendar: Calendar = .current) -> String? {
+        let date = lastUsedAt.map(EntryTimestamp.date(from:)) ?? .distantPast
+        guard date != .distantPast else { return neverUsed ? "Never used" : nil }
+        let daysAgo = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        if daysAgo == 0 { return "Last used today" }
+        if daysAgo == 1 { return "Last used yesterday" }
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        return "Last used " + date.formatted(
+            sameYear ? .dateTime.month(.abbreviated).day() : .dateTime.month(.abbreviated).day().year())
+    }
+
     /// Saved items in their given order, then the last week's other foods, newest first.
     static func list(savedItems: [SavedItem], entries: [Entry]?, now: Date) -> [QuickAddTemplate] {
         let saved = savedItems.map { item in
@@ -172,7 +190,8 @@ extension QuickAddTemplate {
                 fiber: item.fiber,
                 sourceDetail: item.sourceDetail,
                 components: item.components ?? [],
-                lastUsedAt: nil
+                lastUsedAt: item.lastUsedAt,
+                neverUsed: item.usageCount == 0
             )
         }
         guard let entries else { return saved }
@@ -2926,6 +2945,13 @@ struct MacrosView: View {
                             .font(.caption2)
                             .foregroundStyle(Color.mutedText)
                             .fixedSize(horizontal: false, vertical: true)
+
+                        if let lastUsed = template.lastUsedText(now: AppClock.now) {
+                            Text(lastUsed)
+                                .font(.caption2)
+                                .foregroundStyle(Color.mutedText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     Spacer(minLength: 8)
