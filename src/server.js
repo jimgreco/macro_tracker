@@ -7,6 +7,7 @@ require('dotenv').config();
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const compression = require('compression');
 const express = require('express');
 const session = require('express-session');
 const passport = require('passport');
@@ -178,6 +179,9 @@ const {
 const packageJson = require('../package.json');
 
 const app = express();
+// Quick Add waits for the page script and the saved items, which shrink to about
+// a quarter. Sign-in responses carry tokens, so they stay uncompressed.
+app.use(compression({ filter: (req, res) => !req.path.startsWith('/auth') && compression.filter(req, res) }));
 const port = Number(process.env.PORT) || 3000;
 const BUILD_HASH_DIGITS = 7;
 const MAX_MEAL_PARSE_IMAGES = 4;

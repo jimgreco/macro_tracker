@@ -41,7 +41,7 @@ Native: the `DailyMacros` scheme of `ios/DailyMacros/DailyMacros.xcodeproj`, in 
 In a browser at phone width first, then desktop:
 
 - Log a meal by text and see it parsed; edit it in its modal; combine two entries into a meal and split them again.
-- Quick Add from the dropdown.
+- Quick Add from the dropdown. Target: ready to use within 300 ms of tapping through to it, with a heavy account. `quick-add-search.spec.js` and `QuickAddListTests` guard it.
 - Tabs in order: Today, Macros, Workouts, Health, Insights (Weight is a Health subtab). Each period toggle (week, month, year) redraws its chart, and chart tooltips work on hover and tap.
 - Entry display reads like `28g protein · 12g carbs · 6g fat` and `220 cal`.
 - A meal photo preview shows. It must be a `data:` URL; `blob:` is blocked by the CSP.

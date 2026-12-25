@@ -2312,13 +2312,16 @@ async function navigateToPage(pageKey, options = {}) {
     healthPage: options.healthPage,
     updateRoute: options.updateRoute !== false
   });
+  // Move to the control at once; the page's data can finish refreshing behind it.
+  const target = options.focus;
+  target?.focus();
+  const focused = Boolean(target) && document.activeElement === target;
   if (options.refresh !== false) {
     await refreshPageData(state.selectedPage);
   }
-  if (options.focus) {
-    window.requestAnimationFrame(() => {
-      options.focus?.focus();
-    });
+  // It could not take focus earlier (still loading), and nothing else has since.
+  if (target && !focused && state.selectedPage === pageKey && document.activeElement === document.body) {
+    window.requestAnimationFrame(() => target.focus());
   }
 }
 

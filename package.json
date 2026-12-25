@@ -29,6 +29,7 @@
     "@aws-sdk/client-s3": "^3.1127.0",
     "@aws-sdk/s3-request-presigner": "^3.1127.0",
     "apple-signin-auth": "^2.0.0",
+    "compression": "^1.8.2",
     "dotenv": "^16.4.5",
     "express": "^4.22.2",
     "express-session": "^1.18.1",
