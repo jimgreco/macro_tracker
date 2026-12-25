@@ -399,6 +399,19 @@ test('database feature foundations persist and read back through PostgreSQL', { 
     const savedItems = await db.listSavedItems(userId);
     assert.equal(savedItems.filter((item) => item.source === 'starter_template').length, 5);
 
+    // Last used: tagged Quick Add entries, else entries logged under the same name.
+    assert.ok(savedItems.every((item) => item.lastUsedAt === null));
+    const yogurt = savedItems.find((item) => item.name === 'Greek yogurt');
+    const eggs = savedItems.find((item) => item.name === 'Eggs');
+    const usedAt = new Date(nutritionDate.getTime() + 3 * 3_600_000).toISOString();
+    await db.quickAddFromSaved(userId, yogurt.id, 1, new Date(nutritionDate.getTime() - 86_400_000).toISOString());
+    await db.quickAddFromSaved(userId, yogurt.id, 1, usedAt);
+    await db.addEntries(userId, [{ itemName: ' eggs ', quantity: 2, unit: 'eggs', calories: 140, protein: 12, carbs: 1, fat: 10, consumedAt: usedAt }]);
+    const usedItems = await db.listSavedItems(userId);
+    assert.equal(usedItems.find((item) => item.id === yogurt.id).lastUsedAt, usedAt);
+    assert.equal(usedItems.find((item) => item.id === eggs.id).lastUsedAt, usedAt);
+    assert.equal(usedItems.find((item) => item.name === 'White rice').lastUsedAt, null);
+
     assert.equal((await db.listWorkoutEntries(userId)).daysCounted, 0);
     const coverageWorkout = await db.addWorkoutEntry(userId, {
       description: 'Coverage workout', intensity: 'medium', durationHours: 0.5,

@@ -1795,12 +1795,29 @@ function isCompactMobileView() {
   return window.matchMedia('(max-width: 760px)').matches;
 }
 
-function formatSavedItemOption(item) {
+// "Last used today", "Last used Dec 20", "Last used Dec 20, 2025". Without a date,
+// a saved item that was never logged reads "Never used" and anything else reads ''.
+function formatLastUsed(lastUsedAt, neverUsed, now = new Date()) {
+  const date = lastUsedAt ? new Date(lastUsedAt) : null;
+  if (!date || Number.isNaN(date.getTime())) {
+    return neverUsed ? 'Never used' : '';
+  }
+  const startOfDay = (value) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
+  if (daysAgo === 0) return 'Last used today';
+  if (daysAgo === 1) return 'Last used yesterday';
+  const options = { month: 'short', day: 'numeric' };
+  if (date.getFullYear() !== now.getFullYear()) options.year = 'numeric';
+  return `Last used ${date.toLocaleDateString([], options)}`;
+}
+
+function formatSavedItemOption(item, isSaved = false) {
   const components = savedItemComponents(item);
   const itemType = components.length ? ` · ${components.length} items` : '';
   const amount = `${fmtNumber(item.quantity)} ${item.unit || 'serving'}`;
   if (!isCompactMobileView()) {
-    return `${item.name}${itemType} · ${amount} (${formatMacros(item)})`;
+    const lastUsed = formatLastUsed(item.lastUsedAt, isSaved && !Number(item.usageCount));
+    return `${item.name}${itemType} · ${amount} (${formatMacros(item)})${lastUsed ? ` · ${lastUsed}` : ''}`;
   }
 
   const maxName = 22;
@@ -4250,7 +4267,7 @@ function getSelectedQuickTemplate() {
       components: savedItemComponents(item),
       usageCount: Number(item.usageCount || 0),
       count: Number(item.usageCount || 0),
-      lastUsedAt: ''
+      lastUsedAt: item.lastUsedAt || ''
     };
   }
   if (raw.startsWith('entry:')) {
@@ -4293,7 +4310,7 @@ function quickEntryOptionGroups() {
       label: 'Saved quick entries',
       items: state.savedItems.map((item) => ({
         key: 'saved:' + String(item.id),
-        label: formatSavedItemOption(item),
+        label: formatSavedItemOption(item, true),
         searchText: [item.name, item.unit, ...savedItemComponents(item).map(component => component.itemName)].join(' ').toLowerCase()
       }))
     });
@@ -4373,7 +4390,8 @@ function renderQuickAddPreview() {
     quickAddPreviewEl.textContent = 'Enter a multiplier greater than 0 to preview this portion.';
     return;
   }
-  quickAddPreviewEl.innerHTML = `<strong>${escapeHtml(portion.name)} · ${fmtNumber(portion.quantity)} ${escapeHtml(portion.unit)}</strong><span>${formatMacros(portion)}</span>`;
+  const lastUsed = formatLastUsed(template.lastUsedAt, template.type === 'saved' && !template.usageCount);
+  quickAddPreviewEl.innerHTML = `<strong>${escapeHtml(portion.name)} · ${fmtNumber(portion.quantity)} ${escapeHtml(portion.unit)}</strong><span>${formatMacros(portion)}</span>${lastUsed ? `<span>${escapeHtml(lastUsed)}</span>` : ''}`;
 }
 
 function selectQuickEntry(key) {
@@ -6705,7 +6723,13 @@ quickAddBtnEl.addEventListener('click', async () => {
   renderQuickMultiplierShortcuts();
   try {
     if (selectedTemplate.type === 'saved') {
+      const consumedAt = mealConsumedAt();
       await quickAddById(selectedTemplate.id);
+      // Saved items are not reloaded after logging, so keep the shown date current.
+      const savedItem = state.savedItems.find((item) => item.id === selectedTemplate.id);
+      if (savedItem && !(new Date(savedItem.lastUsedAt || 0) > new Date(consumedAt))) {
+        savedItem.lastUsedAt = consumedAt;
+      }
     } else {
       await quickAddByTemplate(selectedTemplate);
     }

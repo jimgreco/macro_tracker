@@ -492,6 +492,8 @@ struct SavedItem: Codable, Identifiable, Sendable {
     let components: [SavedItemComponent]?
     let usageCount: Int
     var sourceDetail: String? = nil
+    /// When an entry from this item was last logged; nil if never, or from an older server.
+    var lastUsedAt: String? = nil
 }
 
 struct ParsedMealItem: Codable {

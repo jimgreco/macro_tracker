@@ -24,7 +24,7 @@ function fixture(template, multiplier = '1') {
     mealConsumedAt: () => '2026-10-13T12:00:00.000Z',
     postQuickAdd: (url, body) => requests.push({ url, body })
   });
-  vm.runInContext(['scaledFiber', 'totalFiber', 'fiberText', 'quickAddPortion', 'renderQuickMultiplierShortcuts', 'setQuickMultiplierShortcut', 'renderQuickAddPreview', 'fmtNumber', 'formatMacros', 'savedItemComponents', 'quickAddByTemplate', 'quickAddById'].map(browserFunction).join('\n'), context);
+  vm.runInContext(['scaledFiber', 'totalFiber', 'fiberText', 'quickAddPortion', 'renderQuickMultiplierShortcuts', 'setQuickMultiplierShortcut', 'renderQuickAddPreview', 'fmtNumber', 'formatMacros', 'savedItemComponents', 'quickAddByTemplate', 'quickAddById', 'formatLastUsed'].map(browserFunction).join('\n'), context);
   return { context, requests, shortcuts };
 }
 const item = { name: 'Yogurt', quantity: 170, unit: 'g', calories: 120, protein: 18, carbs: 9, fat: 1 };
@@ -149,4 +149,24 @@ test('portion shortcuts cannot change the multiplier while a save is running', (
   context.state.quickAddBusy = false;
   context.renderQuickAddPreview();
   assert.ok(shortcuts.every(button => !button.disabled));
+});
+
+test('the preview and the saved list say when a Quick Add was last used', () => {
+  const { context } = fixture({ ...item, type: 'saved', lastUsedAt: '2020-03-04T12:00:00.000Z' });
+  context.renderQuickAddPreview();
+  assert.match(context.quickAddPreviewEl.innerHTML, /<span>Last used Mar 4, 2020<\/span>/);
+
+  const now = new Date(2026, 11, 25, 9);
+  assert.equal(context.formatLastUsed(new Date(2026, 11, 25, 1).toISOString(), true, now), 'Last used today');
+  assert.equal(context.formatLastUsed(new Date(2026, 11, 24, 23).toISOString(), true, now), 'Last used yesterday');
+  assert.equal(context.formatLastUsed(new Date(2026, 11, 20, 12).toISOString(), true, now), 'Last used Dec 20');
+  assert.equal(context.formatLastUsed(null, true, now), 'Never used');
+  assert.equal(context.formatLastUsed('', false, now), '');
+
+  context.getSelectedQuickTemplate = () => ({ ...item, type: 'saved', usageCount: 0 });
+  context.renderQuickAddPreview();
+  assert.match(context.quickAddPreviewEl.innerHTML, /<span>Never used<\/span>/);
+  context.getSelectedQuickTemplate = () => ({ ...item, type: 'saved', usageCount: 4 });
+  context.renderQuickAddPreview();
+  assert.doesNotMatch(context.quickAddPreviewEl.innerHTML, /used/);
 });

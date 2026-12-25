@@ -22,7 +22,7 @@ function element(value = '') {
 function harness() {
   const requests = [];
   const banners = [];
-  const state = { currentUser: { id: 'account-a' }, parsedMeal: { items: [{ itemName: 'Oatmeal' }], review: { source: 'ai_text' } }, mealImageAttachments: [], quickSelectedKey: 'saved:1' };
+  const state = { currentUser: { id: 'account-a' }, parsedMeal: { items: [{ itemName: 'Oatmeal' }], review: { source: 'ai_text' } }, mealImageAttachments: [], quickSelectedKey: 'saved:1', savedItems: [{ id: 1 }] };
   const item = { itemName: 'Oatmeal', quantity: 1, unit: 'bowl', calories: 320, protein: 14, carbs: 48, fat: 8 };
   const controls = {
     mealTextEl: element('oatmeal'), consumedAtEl: element('2026-10-12T12:00'),
@@ -125,6 +125,7 @@ test('Quick Add ignores overlapping clicks, including picker rerenders', async (
   assert.equal(controls.quickAddBtnEl.disabled, false);
   assert.equal(controls.quickEditToggleBtnEl.disabled, false);
   assert.equal(controls.quickAddBtnEl.textContent, 'Add');
+  assert.ok(state.savedItems[0].lastUsedAt, 'a logged saved item shows as used without a reload');
 });
 
 test('Quick Add retries reuse an ID while a later intentional addition gets a new ID', async () => {

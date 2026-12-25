@@ -2509,13 +2509,40 @@ async function deleteSavedItem(userId, id) {
   return result.rowCount || 0;
 }
 
+// "Last used" is the newest logged entry that came from the saved item. Entries
+// logged before Quick Add tagged them (`saved_item:<id>`) are matched by name:
+// a food by its item name, a multi-item meal by its meal name.
 async function listSavedItems(userId) {
   const result = await pool.query(
-    `SELECT id, name, quantity, unit, calories, protein, carbs, fat, fiber, components,
-            source, source_detail AS "sourceDetail", usage_count AS "usageCount"
-     FROM saved_items
-     WHERE user_id = $1 AND deleted_at IS NULL
-     ORDER BY lower(name) ASC`,
+    `WITH by_id AS (
+       SELECT substring(source_detail from '^saved_item:([0-9]+)') AS saved_id, MAX(consumed_at) AS used_at
+       FROM entries
+       WHERE user_id = $1 AND deleted_at IS NULL AND source_detail LIKE 'saved_item:%'
+       GROUP BY 1
+     ), by_item_name AS (
+       SELECT lower(btrim(item_name)) AS name, MAX(consumed_at) AS used_at
+       FROM entries
+       WHERE user_id = $1 AND deleted_at IS NULL AND meal_group IS NULL
+       GROUP BY 1
+     ), by_meal_name AS (
+       SELECT lower(btrim(meal_name)) AS name, MAX(consumed_at) AS used_at
+       FROM entries
+       WHERE user_id = $1 AND deleted_at IS NULL AND meal_group IS NOT NULL AND meal_name IS NOT NULL
+       GROUP BY 1
+     )
+     SELECT s.id, s.name, s.quantity, s.unit, s.calories, s.protein, s.carbs, s.fat, s.fiber, s.components,
+            s.source, s.source_detail AS "sourceDetail", s.usage_count AS "usageCount",
+            GREATEST(
+              i.used_at,
+              CASE WHEN (CASE WHEN jsonb_typeof(s.components) = 'array' THEN jsonb_array_length(s.components) ELSE 0 END) > 1
+                   THEN m.used_at ELSE n.used_at END
+            ) AS "lastUsedAt"
+     FROM saved_items s
+     LEFT JOIN by_id i ON i.saved_id = s.id::text
+     LEFT JOIN by_item_name n ON n.name = lower(btrim(s.name))
+     LEFT JOIN by_meal_name m ON m.name = lower(btrim(s.name))
+     WHERE s.user_id = $1 AND s.deleted_at IS NULL
+     ORDER BY lower(s.name) ASC`,
     [userId]
   );
 
@@ -2531,7 +2558,8 @@ async function listSavedItems(userId) {
     components: normalizeSavedItemComponents(row.components),
     source: row.source || 'manual',
     sourceDetail: row.sourceDetail || null,
-    usageCount: Number(row.usageCount || 0)
+    usageCount: Number(row.usageCount || 0),
+    lastUsedAt: dateToIso(row.lastUsedAt)
   }));
 }
 
