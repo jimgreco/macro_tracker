@@ -140,6 +140,88 @@ struct QuickAddTemplate: Identifiable {
     }
 }
 
+/// Reads the server's timestamps. The formatters are shared because creating one
+/// costs far more than using it, and lists compare many dates.
+enum EntryTimestamp {
+    private static let plain = ISO8601DateFormatter()
+    private static let fractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    static func date(from iso: String) -> Date {
+        fractional.date(from: iso) ?? plain.date(from: iso) ?? .distantPast
+    }
+}
+
+extension QuickAddTemplate {
+    /// Saved items in their given order, then the last week's other foods, newest first.
+    static func list(savedItems: [SavedItem], entries: [Entry]?, now: Date) -> [QuickAddTemplate] {
+        let saved = savedItems.map { item in
+            QuickAddTemplate(
+                id: "saved-\(item.id)",
+                savedItemId: item.id,
+                name: item.name,
+                quantity: item.quantity,
+                unit: item.unit ?? "serving",
+                calories: item.calories,
+                protein: item.protein,
+                carbs: item.carbs,
+                fat: item.fat,
+                fiber: item.fiber,
+                sourceDetail: item.sourceDetail,
+                components: item.components ?? [],
+                lastUsedAt: nil
+            )
+        }
+        guard let entries else { return saved }
+
+        // An entry has no components, so it can only repeat a saved item without any.
+        let savedSignatures = Set(savedItems.filter { ($0.components ?? []).isEmpty }.map {
+            signature(name: $0.name, quantity: $0.quantity, unit: $0.unit, calories: $0.calories,
+                      protein: $0.protein, carbs: $0.carbs, fat: $0.fat)
+        })
+        let cutoff = Calendar.current.date(byAdding: .day, value: -7, to: now) ?? now
+        var recent: [String: (loggedAt: Date, template: QuickAddTemplate)] = [:]
+        for entry in entries {
+            let loggedAt = EntryTimestamp.date(from: entry.consumedAt)
+            guard loggedAt >= cutoff else { continue }
+            let key = signature(name: entry.itemName, quantity: entry.quantity, unit: entry.unit,
+                                calories: entry.calories, protein: entry.protein, carbs: entry.carbs, fat: entry.fat)
+            guard !savedSignatures.contains(key) else { continue }
+            if let existing = recent[key], existing.loggedAt >= loggedAt { continue }
+            recent[key] = (loggedAt, QuickAddTemplate(
+                id: "history-\(key.hashValue)",
+                savedItemId: nil,
+                name: entry.itemName,
+                quantity: entry.quantity,
+                unit: entry.unit ?? "serving",
+                calories: entry.calories,
+                protein: entry.protein,
+                carbs: entry.carbs,
+                fat: entry.fat,
+                fiber: entry.fiber,
+                lastUsedAt: entry.consumedAt
+            ))
+        }
+        return saved + recent.values.sorted { $0.loggedAt > $1.loggedAt }.map(\.template)
+    }
+
+    private static func signature(name: String, quantity: Double, unit: String?, calories: Double,
+                                  protein: Double, carbs: Double, fat: Double) -> String {
+        [
+            name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            (unit ?? "serving").trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            String(format: "%.3f", quantity),
+            String(format: "%.3f", calories),
+            String(format: "%.3f", protein),
+            String(format: "%.3f", carbs),
+            String(format: "%.3f", fat)
+        ].joined(separator: "|")
+    }
+}
+
 enum QuickAddMultiplierShortcut: String, CaseIterable, Identifiable {
     case half = "0.5", original = "1", double = "2"
     var id: String { rawValue }
@@ -399,83 +481,7 @@ struct MacrosView: View {
     }
 
     private func rebuildQuickTemplates() {
-        var templates = savedItems.map { item in
-            QuickAddTemplate(
-                id: "saved-\(item.id)",
-                savedItemId: item.id,
-                name: item.name,
-                quantity: item.quantity,
-                unit: item.unit ?? "serving",
-                calories: item.calories,
-                protein: item.protein,
-                carbs: item.carbs,
-                fat: item.fat,
-                fiber: item.fiber,
-                sourceDetail: item.sourceDetail,
-                components: item.components ?? [],
-                lastUsedAt: nil
-            )
-        }
-
-        guard let entries = dashboard?.entries else {
-            quickTemplates = templates
-            return
-        }
-
-        let savedSignatures = Set(savedItems.map { savedSignature(
-            name: $0.name,
-            quantity: $0.quantity,
-            unit: $0.unit ?? "serving",
-            calories: $0.calories,
-            protein: $0.protein,
-            carbs: $0.carbs,
-            fat: $0.fat,
-                fiber: $0.fiber,
-            components: $0.components ?? []
-        ) })
-
-        let cutoff = Calendar.current.date(byAdding: .day, value: -7, to: AppClock.now) ?? AppClock.now
-        var historyBySignature: [String: QuickAddTemplate] = [:]
-        for entry in entries {
-            let loggedAt = parseISO(entry.consumedAt)
-            guard loggedAt >= cutoff else { continue }
-
-            let signature = savedSignature(
-                name: entry.itemName,
-                quantity: entry.quantity,
-                unit: entry.unit ?? "serving",
-                calories: entry.calories,
-                protein: entry.protein,
-                carbs: entry.carbs,
-                fat: entry.fat,
-                fiber: entry.fiber
-            )
-            guard !savedSignatures.contains(signature) else { continue }
-
-            let existing = historyBySignature[signature]
-            if let existing, let existingLast = existing.lastUsedAt, parseISO(existingLast) >= loggedAt {
-                continue
-            }
-
-            historyBySignature[signature] = QuickAddTemplate(
-                id: "history-\(signature.hashValue)",
-                savedItemId: nil,
-                name: entry.itemName,
-                quantity: entry.quantity,
-                unit: entry.unit ?? "serving",
-                calories: entry.calories,
-                protein: entry.protein,
-                carbs: entry.carbs,
-                fat: entry.fat,
-                fiber: entry.fiber,
-                lastUsedAt: entry.consumedAt
-            )
-        }
-
-        templates.append(contentsOf: historyBySignature.values.sorted {
-            parseISO($0.lastUsedAt ?? "") > parseISO($1.lastUsedAt ?? "")
-        })
-        quickTemplates = templates
+        quickTemplates = QuickAddTemplate.list(savedItems: savedItems, entries: dashboard?.entries, now: AppClock.now)
     }
 
     private func quickTemplateDisplay() -> (items: [QuickAddTemplate], hasMore: Bool, isSearching: Bool) {
@@ -4692,44 +4698,11 @@ struct MacrosView: View {
     }
 
     private func parseISO(_ iso: String) -> Date {
-        let isoFormatter = ISO8601DateFormatter()
-        if let date = isoFormatter.date(from: iso) {
-            return date
-        }
-
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"
-        return f.date(from: iso) ?? Date.distantPast
+        EntryTimestamp.date(from: iso)
     }
 
     private func isSameDisplayedMinute(_ lhs: Date, _ rhs: Date) -> Bool {
         Calendar.current.compare(lhs, to: rhs, toGranularity: .minute) == .orderedSame
-    }
-
-    private func savedSignature(name: String, quantity: Double, unit: String, calories: Double, protein: Double, carbs: Double, fat: Double, fiber: Double? = nil, components: [SavedItemComponent] = []) -> String {
-        var parts = [
-            name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-            unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-            String(format: "%.3f", quantity),
-            String(format: "%.3f", calories),
-            String(format: "%.3f", protein),
-            String(format: "%.3f", carbs),
-            String(format: "%.3f", fat)
-        ]
-        if !components.isEmpty {
-            parts.append(components.map { component in
-                [
-                    component.itemName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-                    (component.unit ?? "serving").trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-                    String(format: "%.3f", component.quantity),
-                    String(format: "%.3f", component.calories),
-                    String(format: "%.3f", component.protein),
-                    String(format: "%.3f", component.carbs),
-                    String(format: "%.3f", component.fat)
-                ].joined(separator: ":")
-            }.joined(separator: ";"))
-        }
-        return parts.joined(separator: "|")
     }
 
     private func loadSelectedPhotos(_ items: [PhotosPickerItem]) async {

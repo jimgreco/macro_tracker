@@ -510,3 +510,53 @@ final class ManualNutritionDraftTests: XCTestCase {
         XCTAssertThrowsError(try excessive.item())
     }
 }
+
+final class QuickAddListTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_798_200_000)
+
+    private func stamp(hoursAgo: Double) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: now.addingTimeInterval(-hoursAgo * 3600))
+    }
+    private func entry(_ id: Int, _ name: String, hoursAgo: Double, unit: String? = "bowl") -> Entry {
+        Entry(id: id, itemName: name, quantity: 1, unit: unit, calories: 200, protein: 10, carbs: 20, fat: 5,
+              consumedAt: stamp(hoursAgo: hoursAgo), day: nil, mealGroup: nil, mealName: nil, mealQuantity: nil, mealUnit: nil)
+    }
+    private func saved(_ id: Int, _ name: String, components: [SavedItemComponent]? = nil) -> SavedItem {
+        SavedItem(id: id, name: name, quantity: 1, unit: "bowl", calories: 200, protein: 10, carbs: 20, fat: 5,
+                  components: components, usageCount: 0)
+    }
+
+    func testReadsTimestampsWithAndWithoutFractions() {
+        XCTAssertEqual(EntryTimestamp.date(from: "2026-12-24T12:00:00.250Z").timeIntervalSince1970, 1_798_113_600.25, accuracy: 0.001)
+        XCTAssertEqual(EntryTimestamp.date(from: "2026-12-24T12:00:00Z").timeIntervalSince1970, 1_798_113_600)
+        XCTAssertEqual(EntryTimestamp.date(from: "not a date"), .distantPast)
+    }
+    func testSavedItemsComeFirstThenTheLastWeekNewestFirstWithoutRepeats() {
+        let list = QuickAddTemplate.list(
+            savedItems: [saved(1, "Rice")],
+            entries: [entry(1, "Apple", hoursAgo: 30), entry(2, "Soup", hoursAgo: 2), entry(3, " apple ", hoursAgo: 1),
+                      entry(4, "rice", hoursAgo: 3), entry(5, "Old stew", hoursAgo: 24 * 9)],
+            now: now)
+        XCTAssertEqual(list.map(\.name), ["Rice", " apple ", "Soup"])
+        XCTAssertEqual(list.map(\.isSaved), [true, false, false])
+    }
+    func testSavedMealWithComponentsDoesNotHideASimilarFood() {
+        let part = SavedItemComponent(itemName: "Chicken", quantity: 1, unit: "serving", calories: 200, protein: 10, carbs: 20, fat: 5, fiber: nil)
+        let list = QuickAddTemplate.list(savedItems: [saved(1, "Rice", components: [part])], entries: [entry(1, "Rice", hoursAgo: 1)], now: now)
+        XCTAssertEqual(list.count, 2)
+    }
+    func testOnlySavedItemsBeforeTheDayHasLoaded() {
+        XCTAssertEqual(QuickAddTemplate.list(savedItems: [saved(1, "Rice")], entries: nil, now: now).map(\.id), ["saved-1"])
+    }
+    /// The target for opening Quick Add is 300 ms. Building its list blocks the screen,
+    /// so a heavy account's list must fit well inside that even on a busy test machine.
+    func testBuildsALargeListWithinTheOpeningTarget() {
+        let items = (1...300).map { saved($0, "Saved meal \($0)") }
+        let entries = (1...100).map { entry($0, "Food \($0)", hoursAgo: Double($0)) }
+        let clock = ContinuousClock()
+        let best = (0..<3).map { _ in clock.measure { _ = QuickAddTemplate.list(savedItems: items, entries: entries, now: now) } }.min()!
+        XCTAssertLessThan(best, .milliseconds(150))
+    }
+}

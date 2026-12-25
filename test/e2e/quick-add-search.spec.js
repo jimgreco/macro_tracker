@@ -70,3 +70,25 @@ for (const width of [320, 1280]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('Quick Add is ready before the page finishes refreshing', async ({ page }) => {
+  await page.goto('/#today');
+  await page.waitForLoadState('networkidle');
+  await page.route('**/api/saved-items', route => route.fulfill({ json: [
+    { id: 1, name: 'Breakfast bowl', quantity: 1, unit: 'bowl', calories: 300, protein: 25, carbs: 30, fat: 10 },
+  ] }));
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/dashboard**', async route => { await held; await route.continue(); });
+  const picker = page.locator('#quick-entry-select');
+  await page.evaluate(() => { window.opened = runCoachAction('focus-quick-add'); });
+  await expect(picker).toBeFocused();
+  await expect(picker).toBeEnabled();
+  // Someone who has moved on keeps their place when the refresh lands.
+  await page.locator('#quick-entry-search').focus();
+  release();
+  await page.evaluate(() => window.opened);
+  await expect(page.locator('#quick-entry-search')).toBeFocused();
+});
