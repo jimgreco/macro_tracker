@@ -557,19 +557,6 @@ final class QuickAddListTests: XCTestCase {
         let entries = (1...100).map { entry($0, "Food \($0)", hoursAgo: Double($0)) }
         let clock = ContinuousClock()
         let best = (0..<3).map { _ in clock.measure { _ = QuickAddTemplate.list(savedItems: items, entries: entries, now: now) } }.min()!
-        print("QUICK_ADD_LIST_NEW \(best)")
         XCTAssertLessThan(best, .milliseconds(150))
-        // TEMPORARY-BASELINE
-        func oldParse(_ iso: String) -> Date {
-            if let date = ISO8601DateFormatter().date(from: iso) { return date }
-            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"
-            return f.date(from: iso) ?? .distantPast
-        }
-        let old = clock.measure {
-            for entry in entries { _ = oldParse(entry.consumedAt) }
-            _ = entries.shuffled().sorted { oldParse($0.consumedAt) > oldParse($1.consumedAt) }
-        }
-        print("QUICK_ADD_DATES_OLD \(old)")
-        // END-TEMPORARY-BASELINE
     }
 }
