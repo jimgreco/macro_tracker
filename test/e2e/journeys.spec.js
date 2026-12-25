@@ -10,8 +10,7 @@ async function expectHealthyPage(page, run) {
     const url = new URL(response.url());
     if (
       url.origin === baseURL &&
-      response.status() >= 500 &&
-      !url.pathname.startsWith('/api/diagnostics/')
+      response.status() >= 500
     ) {
       serverErrors.push(`${response.status()} ${url.pathname}`);
     }

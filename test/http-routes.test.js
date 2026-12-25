@@ -105,7 +105,6 @@ const fakeUser = {
   timezone: 'America/Los_Angeles',
   isDisabled: false,
   sexualActivityEnabled: true,
-  optionalDiagnosticsEnabled: true,
   setupTutorialResetAt: null,
   lastLoginAt: null,
   loginCount: 1,
@@ -143,11 +142,6 @@ const fakeDb = {
   logAudit: async (userId, action, entityType, entityId, details) => {
     record('logAudit', { userId, action, entityType, entityId, details });
   },
-  logClientDiagnostic: async (_userId, diagnostic) => {
-    record('logClientDiagnostic', diagnostic);
-    return { id: 42, createdAt: new Date().toISOString() };
-  },
-  listClientDiagnostics: async () => [],
   runDataRetentionCleanup: async () => ({
     completedAt: new Date().toISOString(),
     inventoryVersion: 'test',
@@ -638,7 +632,7 @@ test('weight target clear preserves an effective-date boundary', routeTestOption
   });
 });
 
-test('account preferences route persists the optional diagnostics control', routeTestOptions, async () => {
+test('account preferences route ignores the retired diagnostics control older iPhone builds send', routeTestOptions, async () => {
   resetCalls();
   const { res, body } = await request('/api/account/preferences', {
     method: 'PATCH',
@@ -646,10 +640,8 @@ test('account preferences route persists the optional diagnostics control', rout
   });
 
   assert.equal(res.status, 200);
-  assert.equal(body.user.optionalDiagnosticsEnabled, false);
-  assert.deepEqual(latestCall('updateUserPreferences').payload, {
-    optionalDiagnosticsEnabled: false
-  });
+  assert.equal(body.user.optionalDiagnosticsEnabled, undefined);
+  assert.deepEqual(latestCall('updateUserPreferences').payload, {});
 });
 
 test('integration access GET distinguishes missing choices from explicit false values', routeTestOptions, async () => {
@@ -1174,67 +1166,13 @@ test('workout sync imports separate same-day finished sessions and excludes unfi
   }
 });
 
-test('weekly recap and diagnostics routes are wired through real middleware', routeTestOptions, async () => {
+test('weekly recap route is wired through real middleware', routeTestOptions, async () => {
   resetCalls();
-  const requestId = '029a3f8c-ffb4-4d33-b566-a23eec5081ea';
-  const configuredBuild = String(
-    process.env.APP_BUILD || process.env.GITHUB_SHA || 'local'
-  ).trim();
-  const expectedAppVersion = /^[0-9a-f]{8,40}$/i.test(configuredBuild)
-    ? configuredBuild.slice(0, 7)
-    : configuredBuild;
   const recap = await request('/api/coach/weekly-recap');
-  const diagnostic = await request('/api/diagnostics/client', {
-    method: 'POST',
-    body: JSON.stringify({
-      level: 'error',
-      category: 'api_error',
-      message: 'secret meal text bearer abc123 https://example.test/private?token=secret',
-      details: {
-        path: '/api/entries/123?token=secret',
-        status: 500,
-        requestId,
-        stack: 'secret stack',
-        mealText: 'private breakfast'
-      },
-      userAgent: 'Private User Agent'
-    })
-  });
 
   assert.equal(recap.res.status, 200);
   assert.equal(recap.body.recap.periodDays, 7);
   assert.equal(latestCall('getAnalysisSnapshot').payload.timezone, 'America/Los_Angeles');
-  assert.equal(diagnostic.res.status, 200);
-  assert.equal(diagnostic.body.accepted, true);
-  assert.deepEqual(latestCall('logClientDiagnostic').payload, {
-    level: 'error',
-    category: 'api_error',
-    message: 'API request failed',
-    details: {
-      routeTemplate: '/api/entries/:id',
-      status: 500,
-      requestId
-    },
-    appPlatform: 'web',
-    appVersion: expectedAppVersion,
-    requestId
-  });
-});
-
-test('optional diagnostics control stops future client uploads', routeTestOptions, async () => {
-  resetCalls();
-  fakeUser.optionalDiagnosticsEnabled = false;
-  try {
-    const diagnostic = await request('/api/diagnostics/client', {
-      method: 'POST',
-      body: JSON.stringify({ category: 'client_error' })
-    });
-    assert.equal(diagnostic.res.status, 200);
-    assert.equal(diagnostic.body.accepted, false);
-    assert.equal(latestCall('logClientDiagnostic'), undefined);
-  } finally {
-    fakeUser.optionalDiagnosticsEnabled = true;
-  }
 });
 
 test('weekly recap makes no nutrition shortfall claim from a breakfast-only unknown day', routeTestOptions, async () => {

@@ -476,8 +476,7 @@ class APIClient: ObservableObject {
     }
 
     func updateAccountPreferences(
-        timezone: String? = nil,
-        optionalDiagnosticsEnabled: Bool? = nil
+        timezone: String? = nil
     ) async throws -> User? {
         #if DEBUG
         if ScreenshotSeedData.isEnabled {
@@ -488,9 +487,6 @@ class APIClient: ObservableObject {
         var payload: [String: Any] = [:]
         if let timezone {
             payload["timezone"] = timezone
-        }
-        if let optionalDiagnosticsEnabled {
-            payload["optionalDiagnosticsEnabled"] = optionalDiagnosticsEnabled
         }
         let body = try JSONSerialization.data(withJSONObject: payload)
         let request = try authorizedRequest(apiURL("/account/preferences"), method: "PATCH", body: body)

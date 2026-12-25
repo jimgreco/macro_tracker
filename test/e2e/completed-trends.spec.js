@@ -34,7 +34,7 @@ async function fixture(page, { empty = false } = {}) {
         current.completeness = row(today, status, 0).completeness;
         response = { ok: true, completeness: current.completeness };
       } else if (url.pathname === '/api/me') {
-        response = { user: { id: 'completed-trend-fixture', name: 'Trend Preview', timezone: 'America/New_York', features: {}, optionalDiagnosticsEnabled: false } };
+        response = { user: { id: 'completed-trend-fixture', name: 'Trend Preview', timezone: 'America/New_York', features: {} } };
       } else if (url.pathname === '/api/dashboard') {
         response = { currentDayTotals: rows.find(item => item.day === today) || row(today, 'unknown', 0),
           previousDays: rows.filter(item => item.day !== today), entries: [], targets,

@@ -3856,44 +3856,6 @@ button[disabled] {
   font-weight: 700;
 }
 
-.admin-diagnostics-modal {
-  max-width: min(92vw, 640px);
-}
-
-.admin-diagnostic-row {
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.035);
-  padding: 0.6rem;
-  margin-bottom: 0.5rem;
-}
-
-.admin-diagnostic-row div {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.admin-diagnostic-row strong {
-  color: #f2f7ff;
-  font-size: 0.82rem;
-  text-transform: capitalize;
-}
-
-.admin-diagnostic-row span,
-.admin-diagnostic-row code {
-  color: var(--muted);
-  font-size: 0.72rem;
-}
-
-.admin-diagnostic-row p {
-  margin: 0.42rem 0 0;
-  color: #dce9ff;
-  font-size: 0.82rem;
-  overflow-wrap: anywhere;
-}
-
 .admin-pagination {
   display: flex;
   justify-content: flex-end;
@@ -4752,8 +4714,7 @@ button[disabled] {
 .parsed-item-card,
 .parsed-item,
 .admin-account-row,
-.admin-stat,
-.admin-diagnostic-row {
+.admin-stat {
   border-color: var(--line);
   border-radius: 15px;
   background: rgba(6, 11, 18, 0.54);
@@ -5800,8 +5761,7 @@ button[disabled] {
   }
 
   .combine-modal,
-  .account-privacy-modal,
-  .admin-diagnostics-modal {
+  .account-privacy-modal {
     width: 100%;
     max-width: none;
     max-height: min(88vh, 760px);

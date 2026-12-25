@@ -26,8 +26,6 @@ const {
   updateUserPreferences,
   getProviderUserId,
   logAudit,
-  logClientDiagnostic,
-  listClientDiagnostics,
   loadWebSession,
   saveWebSession,
   touchWebSession,
@@ -159,7 +157,6 @@ const {
 } = require('./day-completeness');
 const { createClientMutationMiddleware } = require('./idempotency');
 const { PostgresSessionStore } = require('./postgres-session-store');
-const { sanitizeClientDiagnostic } = require('./client-diagnostics');
 const { requestLogPath } = require('./request-log');
 const { DATA_INVENTORY_VERSION, retentionInventory } = require('./data-inventory');
 const { createWebhookWorker } = require('./webhook-inbox');
@@ -1135,7 +1132,6 @@ function clientUserPayload(user) {
     picture: user.picture || null,
     provider: user.provider || 'google',
     timezone: user.timezone || 'America/New_York',
-    optionalDiagnosticsEnabled: user.optionalDiagnosticsEnabled !== false,
     isAdmin: isAdminUser(user),
     setupTutorialResetAt: user.setupTutorialResetAt || null,
     features: {
@@ -2832,12 +2828,7 @@ apiRouter.patch('/account/preferences', async (req, res) => {
     if (Object.prototype.hasOwnProperty.call(body, 'timezone')) {
       preferences.timezone = normalizeTimezone(body.timezone);
     }
-    if (Object.prototype.hasOwnProperty.call(body, 'optionalDiagnosticsEnabled')) {
-      if (typeof body.optionalDiagnosticsEnabled !== 'boolean') {
-        return sendError(req, res, 400, 'optionalDiagnosticsEnabled must be a boolean.');
-      }
-      preferences.optionalDiagnosticsEnabled = body.optionalDiagnosticsEnabled;
-    }
+    // Older iPhone builds also send optionalDiagnosticsEnabled; it is ignored.
 
     const user = await updateUserPreferences(userIdFromReq(req), preferences);
     req.user = {
@@ -3130,17 +3121,6 @@ apiRouter.patch('/admin/accounts/:userId', requireAdmin, async (req, res) => {
   } catch (error) {
     const message = error.message === 'Account not found.' ? error.message : (error.message || 'Unable to update account.');
     return sendError(req, res, error.message === 'Account not found.' ? 404 : 400, message);
-  }
-});
-
-apiRouter.get('/admin/accounts/:userId/diagnostics', requireAdmin, async (req, res) => {
-  try {
-    const targetUserId = normalizeString(req.params.userId, 'userId', { maxLength: 255, required: true });
-    const limit = Math.min(normalizeLimit(req.query.limit, 25), 100);
-    const diagnostics = await listClientDiagnostics(targetUserId, { limit });
-    return res.json({ diagnostics });
-  } catch (error) {
-    return sendError(req, res, 400, error.message || 'Unable to load diagnostics.');
   }
 });
 
@@ -4480,24 +4460,6 @@ apiRouter.delete('/coach/dismissals', async (req, res) => {
     res.json({ ok: true, deletedCount });
   } catch (error) {
     res.status(400).json({ error: error.message });
-  }
-});
-
-apiRouter.post('/diagnostics/client', async (req, res) => {
-  try {
-    const body = requirePlainObject(req.body || {}, 'client diagnostic');
-    if (req.user?.optionalDiagnosticsEnabled === false) {
-      return res.json({ ok: true, accepted: false });
-    }
-    const diagnostic = sanitizeClientDiagnostic(body, {
-      appPlatform: 'web',
-      appVersion: appBuild,
-      requestId: req.requestId
-    });
-    const saved = await logClientDiagnostic(userIdFromReq(req), diagnostic);
-    return res.json({ ok: true, accepted: true, diagnostic: saved });
-  } catch (error) {
-    return sendError(req, res, 400, error.message || 'Unable to record diagnostic.');
   }
 });
 

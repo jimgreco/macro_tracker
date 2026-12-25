@@ -22,8 +22,6 @@ test('db.js exports all required functions', () => {
     'updateUserPreferences',
     'getProviderUserId',
     'logAudit',
-    'logClientDiagnostic',
-    'listClientDiagnostics',
     'addEntries',
     'copyEntriesForLocalDay',
     'copyEntriesToLocalDay',
@@ -608,8 +606,6 @@ test('server.js imports all new db functions', () => {
     'updateAdminAccountControls',
     'updateUserPreferences',
     'logAudit',
-    'logClientDiagnostic',
-    'listClientDiagnostics',
     'copyEntriesForLocalDay',
     'copyEntriesToLocalDay',
     'addStarterQuickAdds',
@@ -1284,8 +1280,6 @@ test('iOS settings exposes support privacy and build metadata', () => {
   assert.ok(settings.includes('Privacy & Support'));
   assert.ok(settings.includes('Text("Sex")'));
   assert.ok(settings.includes('meal photos submitted for parsing'));
-  assert.ok(settings.includes('Share Optional Diagnostics'));
-  assert.ok(settings.includes('Essential security records stay enabled'));
   assert.ok(settings.includes('appBuildLabel'));
   assert.ok(settings.includes('apiBuildLabel'));
   assert.ok(settings.includes('private enum SettingsBuildLabel'));
@@ -1295,7 +1289,6 @@ test('iOS settings exposes support privacy and build metadata', () => {
   assert.ok(settings.includes('shortBuildIdentifier(version.appBuild)'));
   assert.ok(settings.includes('String(raw.prefix(buildHashDigits))'));
   assert.ok(api.includes('func getVersion()'));
-  assert.ok(api.includes('optionalDiagnosticsEnabled: Bool? = nil'));
   assert.ok(api.includes('token = nil'));
   assert.ok(api.includes('kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly'));
   assert.ok(plist.includes('<key>CFBundleDisplayName</key>'));

@@ -8,7 +8,7 @@ const DISCLOSURE_GROUPS = Object.freeze({
   billing: 'Subscription and billing state',
   authentication: 'Authentication and security records',
   operational: 'Operational usage records',
-  diagnostics: 'Optional diagnostics'
+  diagnostics: 'Browser diagnostics'
 });
 
 const DATA_INVENTORY = Object.freeze([

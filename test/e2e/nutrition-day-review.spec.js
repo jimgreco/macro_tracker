@@ -36,7 +36,7 @@ async function fixture(page) {
         if (!current) { current = row(day, 'unknown'); rows.push(current); }
         current.completeness = row(day, req.postDataJSON().state).completeness;
         response = { ok: true, completeness: current.completeness };
-      } else if (url.pathname === '/api/me') response = { user: { id: 'review-fixture', name: 'Review Preview', timezone: 'America/New_York', features: {}, optionalDiagnosticsEnabled: false } };
+      } else if (url.pathname === '/api/me') response = { user: { id: 'review-fixture', name: 'Review Preview', timezone: 'America/New_York', features: {} } };
       else if (url.pathname === '/api/dashboard') {
         const day = url.searchParams.get('entriesDay');
         const date = url.searchParams.get('date') || today;

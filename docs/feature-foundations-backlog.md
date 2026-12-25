@@ -47,7 +47,7 @@ Implementation pass for requested items 1-3, 5, 6, 7, 8, and 9 from the product/
   - Added admin diagnostics lookup endpoint.
   - Added browser error, unhandled promise rejection, and failed API request capture.
   - Added admin UI rendering for diagnostics.
-  - Remaining future hardening: external crash/error service integration if beta volume grows.
+  - Retired December 2026: iPhone crashes now come from TestFlight via `consolidated-deploy`; browser error uploads were removed.
 - [x] 7. Better onboarding.
   - Existing state: iOS first-run target setup and tutorial preview.
   - Added starter Quick Adds backend endpoint.
