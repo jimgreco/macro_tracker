@@ -659,37 +659,14 @@ test('database feature foundations persist and read back through PostgreSQL', { 
 
     const oldDiagnosticRequestId = '7ca2d834-a403-4f0a-83aa-0c223041cdb4';
     const recentDiagnosticRequestId = '1eb8443b-9dda-4e7e-b5c4-89166018a67f';
-    const oldDiagnostic = await db.logClientDiagnostic(userId, {
-      level: 'error',
-      category: 'api_error',
-      message: 'sensitive integration diagnostic',
-      details: {
-        routeTemplate: '/api/entries/123?token=secret',
-        status: 500,
-        requestId: oldDiagnosticRequestId,
-        token: 'secret'
-      },
-      appPlatform: 'web',
-      appVersion: '1.0.0',
-      requestId: oldDiagnosticRequestId
-    });
-    const recentDiagnostic = await db.logClientDiagnostic(userId, {
-      level: 'error',
-      category: 'api_error',
-      details: {
-        routeTemplate: '/api/entries/456',
-        status: 502,
-        requestId: recentDiagnosticRequestId
-      },
-      appPlatform: 'web',
-      appVersion: '1.0.0',
-      requestId: recentDiagnosticRequestId
-    });
     const retentionNow = new Date();
     const oldTimestamp = new Date(retentionNow.getTime() - 400 * 24 * 60 * 60 * 1000);
+    // Nothing writes this table any more; rows from before its removal still age out.
     await db.getPool().query(
-      'UPDATE client_diagnostics SET created_at = $1 WHERE id = $2',
-      [oldTimestamp, oldDiagnostic.id]
+      `INSERT INTO client_diagnostics (user_id, level, category, message, request_id, created_at)
+       VALUES ($1, 'error', 'api_error', 'API request failed', $2, $3),
+              ($1, 'error', 'api_error', 'API request failed', $4, $5)`,
+      [userId, oldDiagnosticRequestId, oldTimestamp, recentDiagnosticRequestId, retentionNow]
     );
     await db.getPool().query(
       `INSERT INTO audit_log (user_id, action, entity_type, entity_id, created_at)
@@ -738,16 +715,6 @@ test('database feature foundations persist and read back through PostgreSQL', { 
     assert.deepEqual(retainedMarkers[0].rows.map((row) => row.request_id), [recentDiagnosticRequestId]);
     assert.deepEqual(retainedMarkers[1].rows.map((row) => row.action), ['retention_new']);
     assert.deepEqual(retainedMarkers[2].rows.map((row) => row.feature), ['retention_new']);
-
-    const diagnostics = await db.listClientDiagnostics(userId);
-    assert.equal(diagnostics[0].id, recentDiagnostic.id);
-    assert.equal(diagnostics[0].message, 'API request failed');
-    assert.deepEqual(diagnostics[0].details, {
-      routeTemplate: '/api/entries/:id',
-      status: 502,
-      requestId: recentDiagnosticRequestId
-    });
-    assert.equal(diagnostics[0].userAgent, null);
 
     await db.replaceIntegrationDataPermissions(userId, 'healthkit', [
       { dataType: 'weight', readEnabled: true, writeEnabled: false },

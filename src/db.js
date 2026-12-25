@@ -13,7 +13,6 @@ const {
   buildDayCompleteness,
   summarizeDayCompleteness
 } = require('./day-completeness');
-const { sanitizeClientDiagnostic } = require('./client-diagnostics');
 const {
   DATA_INVENTORY_VERSION,
   accountDeletionInventory,
@@ -1005,7 +1004,6 @@ function rowToPublicUser(row) {
     timezone: row.timezone || 'America/New_York',
     isDisabled: Boolean(row.isDisabled ?? row.is_disabled),
     sexualActivityEnabled: Boolean(row.sexualActivityEnabled ?? row.sexual_activity_enabled),
-    optionalDiagnosticsEnabled: (row.optionalDiagnosticsEnabled ?? row.optional_diagnostics_enabled) !== false,
     setupTutorialResetAt: dateToIso(row.setupTutorialResetAt ?? row.setup_tutorial_reset_at),
     lastLoginAt: dateToIso(row.lastLoginAt ?? row.last_login_at),
     loginCount: Number(row.loginCount ?? row.login_count ?? 0),
@@ -1076,7 +1074,6 @@ async function upsertUser(user) {
                  timezone,
                  is_disabled AS "isDisabled",
                  sexual_activity_enabled AS "sexualActivityEnabled",
-                 optional_diagnostics_enabled AS "optionalDiagnosticsEnabled",
                  setup_tutorial_reset_at AS "setupTutorialResetAt",
                  last_login_at AS "lastLoginAt",
                  login_count AS "loginCount",
@@ -1112,7 +1109,6 @@ async function getUserAccountControls(userId) {
     `SELECT id, email, name, picture, provider, timezone,
             is_disabled AS "isDisabled",
             sexual_activity_enabled AS "sexualActivityEnabled",
-            optional_diagnostics_enabled AS "optionalDiagnosticsEnabled",
             setup_tutorial_reset_at AS "setupTutorialResetAt",
             last_login_at AS "lastLoginAt",
             login_count AS "loginCount",
@@ -1149,10 +1145,7 @@ function rowToAdminAccount(row) {
     lastSleepAt: dateToIso(row.lastSleepAt ?? row.last_sleep_at),
     lastSexualActivityAt: dateToIso(row.lastSexualActivityAt ?? row.last_sexual_activity_at),
     lastApiTokenUsedAt: dateToIso(row.lastApiTokenUsedAt ?? row.last_api_token_used_at),
-    lastAuditAt: dateToIso(row.lastAuditAt ?? row.last_audit_at),
-    diagnosticCount7d: Number(row.diagnosticCount7d ?? row.diagnostic_count_7d ?? 0),
-    lastDiagnosticAt: dateToIso(row.lastDiagnosticAt ?? row.last_diagnostic_at),
-    lastClientErrorAt: dateToIso(row.lastClientErrorAt ?? row.last_client_error_at)
+    lastAuditAt: dateToIso(row.lastAuditAt ?? row.last_audit_at)
   };
 }
 
@@ -1166,7 +1159,6 @@ async function listAdminAccounts({ search = '', limit = 25, offset = 0 } = {}) {
        SELECT u.id, u.email, u.name, u.picture, u.provider, u.timezone,
               u.is_disabled AS "isDisabled",
               u.sexual_activity_enabled AS "sexualActivityEnabled",
-              u.optional_diagnostics_enabled AS "optionalDiagnosticsEnabled",
               u.setup_tutorial_reset_at AS "setupTutorialResetAt",
               u.last_login_at AS "lastLoginAt",
               u.login_count AS "loginCount",
@@ -1247,15 +1239,6 @@ async function listAdminAccounts({ search = '', limit = 25, offset = 0 } = {}) {
        FROM audit_log
        WHERE user_id IN (SELECT id FROM paged)
        GROUP BY user_id
-     ),
-     client_diag_stats AS (
-       SELECT user_id,
-              COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS "diagnosticCount7d",
-              MAX(created_at) AS "lastDiagnosticAt",
-              MAX(created_at) FILTER (WHERE level IN ('error', 'fatal')) AS "lastClientErrorAt"
-       FROM client_diagnostics
-       WHERE user_id IN (SELECT id FROM paged)
-       GROUP BY user_id
      )
      SELECT p.*,
             COALESCE(es."itemCount", 0) AS "itemCount",
@@ -1273,10 +1256,7 @@ async function listAdminAccounts({ search = '', limit = 25, offset = 0 } = {}) {
             COALESCE(ts."apiTokenCount", 0) AS "apiTokenCount",
             ts."lastApiTokenUsedAt",
             COALESCE(us."dailyUsageCount7d", 0) AS "dailyUsageCount7d",
-            aus."lastAuditAt",
-            COALESCE(cds."diagnosticCount7d", 0) AS "diagnosticCount7d",
-            cds."lastDiagnosticAt",
-            cds."lastClientErrorAt"
+            aus."lastAuditAt"
      FROM paged p
      LEFT JOIN entry_stats es ON es.user_id = p.id
      LEFT JOIN saved_item_stats sis ON sis.user_id = p.id
@@ -1288,7 +1268,6 @@ async function listAdminAccounts({ search = '', limit = 25, offset = 0 } = {}) {
      LEFT JOIN token_stats ts ON ts.user_id = p.id
      LEFT JOIN usage_stats us ON us.user_id = p.id
      LEFT JOIN audit_stats aus ON aus.user_id = p.id
-     LEFT JOIN client_diag_stats cds ON cds.user_id = p.id
      ORDER BY p."lastLoginAt" DESC NULLS LAST, p."createdAt" DESC, p.id ASC`,
     [normalizedSearch, normalizedLimit, normalizedOffset]
   );
@@ -1362,10 +1341,6 @@ async function updateUserPreferences(userId, preferences = {}) {
     values.push(timezone);
     updates.push(`timezone = $${values.length}`);
   }
-  if (Object.prototype.hasOwnProperty.call(preferences, 'optionalDiagnosticsEnabled')) {
-    values.push(Boolean(preferences.optionalDiagnosticsEnabled));
-    updates.push(`optional_diagnostics_enabled = $${values.length}`);
-  }
 
   if (!updates.length) {
     return getUserAccountControls(normalizedUserId);
@@ -1410,62 +1385,6 @@ async function logAudit(userId, action, entityType, entityId, details) {
   } catch (_error) {
     // Audit logging should never break the main operation
   }
-}
-
-async function logClientDiagnostic(userId, diagnostic = {}) {
-  const sanitized = sanitizeClientDiagnostic(diagnostic);
-  const details = sanitized.details ? JSON.stringify(sanitized.details) : null;
-
-  const result = await pool.query(
-    `INSERT INTO client_diagnostics (
-       user_id, level, category, message, details, user_agent, app_platform, app_version, request_id
-     )
-     VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)
-     RETURNING id, created_at AS "createdAt"`,
-    [
-      userId,
-      sanitized.level,
-      sanitized.category,
-      sanitized.message,
-      details,
-      null,
-      sanitized.appPlatform,
-      sanitized.appVersion,
-      sanitized.requestId
-    ]
-  );
-
-  return {
-    id: Number(result.rows[0].id),
-    createdAt: dateToIso(result.rows[0].createdAt)
-  };
-}
-
-async function listClientDiagnostics(userId, { limit = 25 } = {}) {
-  const normalizedLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 25)));
-  const result = await pool.query(
-    `SELECT id, level, category, message, details, user_agent AS "userAgent",
-            app_platform AS "appPlatform", app_version AS "appVersion",
-            request_id AS "requestId", created_at AS "createdAt"
-     FROM client_diagnostics
-     WHERE user_id = $1
-     ORDER BY created_at DESC, id DESC
-     LIMIT $2`,
-    [userId, normalizedLimit]
-  );
-
-  return result.rows.map((row) => ({
-    id: Number(row.id),
-    level: row.level,
-    category: row.category,
-    message: row.message,
-    details: row.details || null,
-    userAgent: row.userAgent || null,
-    appPlatform: row.appPlatform || null,
-    appVersion: row.appVersion || null,
-    requestId: row.requestId || null,
-    createdAt: dateToIso(row.createdAt)
-  }));
 }
 
 // ── Replay-safe client mutations ──
@@ -4571,7 +4490,6 @@ async function validateApiToken(token) {
             u.email, u.name, u.picture, u.provider, u.timezone,
             u.is_disabled AS "isDisabled",
             u.sexual_activity_enabled AS "sexualActivityEnabled",
-            u.optional_diagnostics_enabled AS "optionalDiagnosticsEnabled",
             u.setup_tutorial_reset_at AS "setupTutorialResetAt",
             u.last_login_at AS "lastLoginAt",
             u.login_count AS "loginCount",
@@ -4602,7 +4520,6 @@ async function validateApiToken(token) {
     timezone: row.timezone || 'America/New_York',
     isDisabled: Boolean(row.isDisabled),
     sexualActivityEnabled: Boolean(row.sexualActivityEnabled),
-    optionalDiagnosticsEnabled: row.optionalDiagnosticsEnabled !== false,
     setupTutorialResetAt: dateToIso(row.setupTutorialResetAt),
     lastLoginAt: dateToIso(row.lastLoginAt),
     loginCount: Number(row.loginCount || 0),
@@ -6356,8 +6273,6 @@ module.exports = {
   updateUserPreferences,
   getProviderUserId,
   logAudit,
-  logClientDiagnostic,
-  listClientDiagnostics,
   loadWebSession,
   saveWebSession,
   touchWebSession,

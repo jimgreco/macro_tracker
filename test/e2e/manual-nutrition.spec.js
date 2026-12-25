@@ -26,7 +26,7 @@ for (const width of [320, 1280]) {
               await new Promise(resolve => setTimeout(resolve, 250));
               return route.fulfill({ status: 503, json: { error: 'Synthetic lost response after commit' } });
             }
-          } else if (url.pathname !== '/api/diagnostics/client') throw new Error(`Unexpected write: ${url.pathname}`);
+          } else throw new Error(`Unexpected write: ${url.pathname}`);
           return route.fulfill({ json: { ok: true } });
         }
         if (url.pathname === '/api/me') json = { user: { id: 'synthetic-manual', name: 'Preview', timezone: 'America/New_York', features: {} } };

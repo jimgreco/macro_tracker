@@ -1889,34 +1889,6 @@ async function refreshAppVersion() {
   }
 }
 
-const diagnosticRecentKeys = new Map();
-
-function sendClientDiagnostic(category, details = {}) {
-  if (state.currentUser?.optionalDiagnosticsEnabled === false) {
-    return;
-  }
-  const key = `${category}:${String(details.routeTemplate || details.script || details.errorType || '').slice(0, 160)}:${details.status || ''}`;
-  const now = Date.now();
-  const lastSentAt = diagnosticRecentKeys.get(key) || 0;
-  if (now - lastSentAt < 60_000) {
-    return;
-  }
-  diagnosticRecentKeys.set(key, now);
-  const payload = {
-    level: 'error',
-    category,
-    details,
-    appPlatform: 'web',
-    appVersion: state.appVersion?.appBuild || 'web'
-  };
-  fetch('/api/diagnostics/client', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    keepalive: true
-  }).catch(() => {});
-}
-
 async function api(path, options = {}) {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json' },
@@ -1938,13 +1910,6 @@ async function api(path, options = {}) {
     const requestId = body.requestId || res.headers.get('x-request-id') || '';
     const err = new Error((body.error || fallback) + (requestId ? ` Reference: ${requestId}` : ''));
     err.requestId = requestId;
-    if (!String(path).includes('/diagnostics/client')) {
-      sendClientDiagnostic('api_error', {
-        routeTemplate: String(path).slice(0, 300),
-        status: res.status,
-        requestId
-      });
-    }
     throw err;
   }
   return body;
@@ -2000,21 +1965,6 @@ async function refreshAfterMealSave(successMessage) {
     setActionBanner(`${successMessage} The log could not refresh. Refresh the page to see it.`, 'info');
   }
 }
-
-window.addEventListener('error', (event) => {
-  sendClientDiagnostic('window_error', {
-    script: event.filename || '',
-    line: event.lineno || 0,
-    column: event.colno || 0
-  });
-});
-
-window.addEventListener('unhandledrejection', (event) => {
-  const reason = event.reason;
-  sendClientDiagnostic('unhandled_rejection', {
-    errorType: String(reason?.name || 'Error')
-  });
-});
 
 const WEB_COACH_LOCAL_DISMISSALS_KEY = 'dailyMacrosCompassDismissals:v1';
 
@@ -3513,8 +3463,7 @@ function showAccountPrivacyModal() {
         <p><strong>Support</strong><span>Email <a href="mailto:info@macrovana.com">info@macrovana.com</a> or visit our <a href="/support.html">support page</a>. Include any request reference shown in an error message and the build details below.</span></p>
         <p><strong>Your data</strong><span>Daily Macros stores nutrition, weight, workouts, sleep, optional Apple Health activity and heart metrics (daily steps, walking and running distance, flights climbed, walking speed and step length, active energy, exercise minutes, heart rate, resting heart rate, HRV, respiratory rate, blood oxygen and VO₂ max), optional Oura aggregate metrics, ${sexualActivityCopy}meal photos you submit for parsing, account details, and app usage needed to run the beta.</span></p>
         <p><strong>AI processing</strong><span>${escapeHtml(aiProcessingCopy)}</span></p>
-        <p><strong>Diagnostics</strong><span>Optional browser diagnostics contain only a generic error category, route template, status, request reference, app version, and script location. They are retained for 30 days and never include request bodies, meal or health values, tokens, query strings, stacks, or full user agents.</span></p>
-        <p><strong>Controls</strong><span>You can stop future optional diagnostic uploads, export a JSON copy of your account data, or permanently delete your account from here. Essential security and audit records remain enabled. <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></span></p>
+        <p><strong>Controls</strong><span>You can export a JSON copy of your account data or permanently delete your account from here. Essential security and audit records remain enabled. <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></span></p>
       </div>
       <fieldset class="account-preference-controls account-oura-controls">
         <legend>Oura Ring</legend>
@@ -3538,11 +3487,6 @@ function showAccountPrivacyModal() {
       ${sexualActivityPageControl}
       <fieldset class="account-preference-controls">
         <legend>Preferences</legend>
-        <label class="account-preference-toggle">
-          <input id="account-optional-diagnostics-toggle" type="checkbox"${state.currentUser?.optionalDiagnosticsEnabled !== false ? ' checked' : ''} />
-          <span class="account-setting-label">Share Optional Diagnostics</span>
-          <span class="account-setting-check" aria-hidden="true"></span>
-        </label>
         <div class="account-preference-row">
           <label for="account-timezone-select">Timezone</label>
           <select id="account-timezone-select">
@@ -3636,31 +3580,6 @@ function showAccountPrivacyModal() {
   });
   overlay.querySelector('#account-close-btn')?.addEventListener('click', close);
   const timezoneSelectEl = document.getElementById('account-timezone-select');
-  const optionalDiagnosticsToggleEl = document.getElementById('account-optional-diagnostics-toggle');
-  optionalDiagnosticsToggleEl?.addEventListener('change', async () => {
-    const previousValue = state.currentUser?.optionalDiagnosticsEnabled !== false;
-    optionalDiagnosticsToggleEl.disabled = true;
-    try {
-      const response = await api('/api/account/preferences', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          optionalDiagnosticsEnabled: optionalDiagnosticsToggleEl.checked
-        })
-      });
-      state.currentUser = response.user || state.currentUser;
-      setActionBanner(
-        optionalDiagnosticsToggleEl.checked
-          ? 'Optional diagnostics enabled.'
-          : 'Optional diagnostics disabled.',
-        'success'
-      );
-    } catch (error) {
-      optionalDiagnosticsToggleEl.checked = previousValue;
-      setActionBanner(error.message, 'error');
-    } finally {
-      optionalDiagnosticsToggleEl.disabled = false;
-    }
-  });
   document.getElementById('account-use-browser-timezone-btn')?.addEventListener('click', () => {
     if (timezoneSelectEl) {
       timezoneSelectEl.value = detectBrowserTimezone();
