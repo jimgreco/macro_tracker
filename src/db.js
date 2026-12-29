@@ -2810,14 +2810,6 @@ async function setMacroTarget(userId, macro, target, options = {}) {
   return { macro: normalizedMacro, target: normalizedTarget, effectiveDate };
 }
 
-function normalizeDate(inputDate) {
-  const date = inputDate ? new Date(inputDate) : new Date();
-  if (Number.isNaN(date.getTime())) {
-    return new Date();
-  }
-  return date;
-}
-
 function toIsoDate(date) {
   return date.toISOString().slice(0, 10);
 }
