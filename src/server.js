@@ -1140,10 +1140,6 @@ function clientUserPayload(user) {
   };
 }
 
-function isAuthConfigured() {
-  return Boolean(googleClientId && googleClientSecret) || isAppleAuthConfigured();
-}
-
 function isAppleAuthConfigured() {
   return Boolean(appleClientId && appleTeamId && appleKeyId && applePrivateKey);
 }
@@ -1305,14 +1301,6 @@ function normalizeIsoDateTime(value, fieldName, fallback = todayIsoString()) {
     throw new Error(`${fieldName} must be a valid date/time.`);
   }
   return date.toISOString();
-}
-
-function normalizeIdParam(value, fieldName = 'id') {
-  const id = Number(value);
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new Error(`Invalid ${fieldName}.`);
-  }
-  return id;
 }
 
 function normalizeScope(scopeInput) {

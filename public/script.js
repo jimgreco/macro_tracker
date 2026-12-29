@@ -118,7 +118,6 @@ const barcodeLookupBtnEl = document.getElementById('barcode-lookup-btn');
 const mealPhotoInputEl = document.getElementById('meal-photo-input');
 const mealCameraInputEl = document.getElementById('meal-camera-input');
 const mealPhotoPreviewWrapEl = document.getElementById('meal-photo-preview-wrap');
-const parseNoteEl = document.getElementById('parse-note');
 const parsedItemsContainerEl = document.getElementById('parsed-items-container');
 const quickSelectEl = document.getElementById('quick-entry-select');
 const quickSearchEl = document.getElementById('quick-entry-search');
@@ -247,7 +246,6 @@ const weightLoggedAtEl = document.getElementById('weight-logged-at');
 const weightValueEl = document.getElementById('weight-value');
 const saveWeightBtnEl = document.getElementById('save-weight-btn');
 const editWeightTargetLinkEl = document.getElementById('edit-weight-target-link');
-const weightNoteEl = document.getElementById('weight-note');
 const weightCanvasEl = document.getElementById('weight-canvas');
 const weightAverageValueEl = document.getElementById('weight-average-value');
 const weightTargetDisplayEl = document.getElementById('weight-target-display');
@@ -294,7 +292,6 @@ const editSleepTargetLinkEl = document.getElementById('edit-sleep-target-link');
 const healthLoggedAtEl = document.getElementById('health-logged-at');
 const healthActivityTypeEl = document.getElementById('health-activity-type');
 const saveHealthBtnEl = document.getElementById('save-health-btn');
-const healthNoteEl = document.getElementById('health-note');
 const healthLogListEl = document.getElementById('health-log-list');
 const healthCanvasEl = document.getElementById('health-canvas');
 const healthSnapshotHeadingEl = document.getElementById('health-snapshot-heading');
@@ -787,14 +784,6 @@ function renderSelectedDayCompleteness() {
     const log = selectedEntriesLog();
     entriesCompletenessBtnEl.disabled = Boolean(state.dayCompletenessBusy || (log && !log.loaded));
   }
-}
-
-async function refreshDayCompleteness(day) {
-  const response = await api(
-    `/api/day-completeness?day=${encodeURIComponent(day)}&tz=${encodeURIComponent(getTimezone())}`
-  );
-  updateCompletenessAcrossState(day, response.completeness);
-  return response.completeness;
 }
 
 async function toggleSelectedDayCompleteness() {
@@ -4599,41 +4588,6 @@ function renderMealQualityChips(entries) {
   return `<span class="entry-card-chip entry-card-chip--source">${escapeHtml(nutritionSourceLabel(source))}</span>`;
 }
 
-function renderEditRowMobile(entry) {
-  const consumedAtValue = isoToLocalInputValue(entry.consumedAt);
-  const entryId = safeId(entry.id);
-  return `
-    <td data-label="Edit" colspan="8">
-      <table class="edit-vertical-table">
-        <tbody>
-          <tr><th>Item</th><td><input data-field="itemName" value="${escapeAttr(entry.itemName)}" /></td></tr>
-          <tr><th>Quantity</th><td><input type="number" step="0.1" data-field="quantity" value="${escapeAttr(entry.quantity)}" data-base-quantity="${escapeAttr(entry.quantity)}" data-base-calories="${escapeAttr(entry.calories)}" data-base-protein="${escapeAttr(entry.protein)}" data-base-carbs="${escapeAttr(entry.carbs)}" data-base-fat="${escapeAttr(entry.fat)}" /></td></tr>
-          <tr><th>Unit</th><td><input data-field="unit" value="${escapeAttr(entry.unit || '')}" /></td></tr>
-          <tr><th>Calories</th><td><input type="number" step="0.1" data-field="calories" value="${escapeAttr(entry.calories)}" /></td></tr>
-          <tr><th>Protein</th><td><input type="number" step="0.1" data-field="protein" value="${escapeAttr(entry.protein)}" /></td></tr>
-          <tr><th>Carbs</th><td><input type="number" step="0.1" data-field="carbs" value="${escapeAttr(entry.carbs)}" /></td></tr>
-          <tr><th>Fat</th><td><input type="number" step="0.1" data-field="fat" value="${escapeAttr(entry.fat)}" /></td></tr>
-          <tr><th>Time</th><td><input type="datetime-local" data-field="consumedAt" value="${escapeAttr(consumedAtValue)}" /></td></tr>
-          <tr>
-            <th>Actions</th>
-            <td>
-              <div class="edit-vertical-actions">
-                <button type="button" class="btn-success table-action-btn" data-action="save" data-id="${entryId}">Save</button>
-                <button type="button" class="btn-warning table-action-btn" data-action="cancel" data-id="${entryId}">Cancel</button>
-                <button type="button" class="btn-danger table-action-btn" data-action="delete" data-id="${entryId}">Delete</button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </td>
-  `;
-}
-
-function renderEditRow(entry) {
-  return renderEditRowMobile(entry);
-}
-
 function formatScaledMacroValue(value) {
   if (!Number.isFinite(value)) {
     return '0';
@@ -4647,29 +4601,6 @@ function updateTrendLegend(average, hasAverage, targetValue, hasTarget, unit) {
   }
   if (trendTargetValueEl) {
     trendTargetValueEl.textContent = hasTarget ? `${fmtNumber(targetValue)} ${unit}` : 'none';
-  }
-}
-
-function syncEditMacrosWithQuantity(row, quantityInput) {
-  if (!row || !quantityInput) {
-    return;
-  }
-
-  const nextQuantity = Number(quantityInput.value || 0);
-  const baseQuantity = Number(quantityInput.dataset.baseQuantity || 0);
-  if (!Number.isFinite(nextQuantity) || nextQuantity < 0 || !Number.isFinite(baseQuantity) || baseQuantity <= 0) {
-    return;
-  }
-
-  const factor = nextQuantity / baseQuantity;
-  const macroFields = ['calories', 'protein', 'carbs', 'fat'];
-  for (const field of macroFields) {
-    const input = row.querySelector(`[data-field="${field}"]`);
-    if (!(input instanceof HTMLInputElement)) {
-      continue;
-    }
-    const baseValue = Number(quantityInput.dataset[`base${field.charAt(0).toUpperCase()}${field.slice(1)}`] || 0);
-    input.value = formatScaledMacroValue(baseValue * factor);
   }
 }
 
@@ -5192,7 +5123,6 @@ function renderSnapshotStats(dailyTotals, targets) {
 }
 
 function renderDashboard(data) {
-  const compactMobile = isCompactMobileView();
   setSleepTargetFromTargets(data.targets || {});
   cacheDayCompletenessRows([
     data.currentDayTotals,
@@ -8377,10 +8307,6 @@ function activityVisibleMetrics(data) {
     }
   }
   return visible;
-}
-
-function activityHasData(data) {
-  return activityVisibleMetrics(data).size > 0;
 }
 
 function renderActivityPage() {
