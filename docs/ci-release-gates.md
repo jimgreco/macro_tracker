@@ -10,14 +10,17 @@ The context aggregates five independent jobs:
 - PostgreSQL 16 fresh-schema integration and supported legacy-schema upgrade.
 - The production Dockerfile build.
 - Chromium browser journeys plus critical axe accessibility checks.
-- A signing-disabled iOS simulator build with executable Swift unit tests.
+- A signing-disabled iOS simulator build with executable Swift unit tests. It
+  runs only on pull requests whose changed files can affect the app; runs on
+  `main` skip it and the context counts the skip as a pass.
 
 Every job uploads failure diagnostics for 14 days. Every push to `main` deploys
 to EC2 (shared `jimgreco/release-tools` server release) and uploads an App
 Store-eligible TestFlight build, but only after `verify` succeeds; pull
 requests never release. `verify.yml` and `testflight.yml` are `workflow_call`
 only, so a release cannot bypass the orchestrator. A manual run of `Release` on
-`main` re-releases without a new commit and still reruns all gates first.
+`main` re-releases without a new commit and still reruns the gates first (the
+iOS simulator tests excepted, as above).
 
 ## Main protection
 
