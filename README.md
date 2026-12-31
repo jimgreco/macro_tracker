@@ -92,7 +92,8 @@ The production path is the standard `Release` workflow in
 `.github/workflows/release.yml` (copied from release-tools'
 `templates/release.yml`). Every pull request, `main` push and manual run first
 calls `.github/workflows/verify.yml`, which must pass the JavaScript,
-PostgreSQL, Docker, browser/accessibility, and iOS gates; only on `main` does it
+PostgreSQL, Docker, browser/accessibility, and iOS gates (the iOS simulator
+tests run only on pull requests that can affect the app); only on `main` does it
 then call the EC2 server release and the TestFlight workflow. The EC2 deploy calls the shared, commit-pinned
 `jimgreco/release-tools` server release (manifest `.github/release/server.json`):
 it pushes an exact-commit ARM64 image to GHCR and replaces only the `macros`
