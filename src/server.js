@@ -1,5 +1,5 @@
 const { fiberValue, scaleFiber } = require('./fiber');
-const { isStorableInstant } = require('./plausible-values');
+const { isStorableInstant, MAX_WORKOUT_HOURS } = require('./plausible-values');
 const { buildRecovery } = require('./recovery');
 // --- Macro Tracker Server ---
 // Last Deployed: 2026-04-03
@@ -3342,7 +3342,9 @@ apiRouter.post('/sync-workouts', async (req, res) => {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     const filteredLogs = logs.filter(l =>
       (!l.status || l.status === 'finished') && (l.id || l._id || l.uuid)
-      && new Date(l.startTime || l.date) >= thirtyDaysAgo);
+      && new Date(l.startTime || l.date) >= thirtyDaysAgo
+      // A log dated where it cannot be stored is left out, so it cannot stop the others.
+      && isStorableInstant(new Date(l.startTime || l.date)));
 
     if (filteredLogs.length === 0) {
       return res.json({ message: 'No workouts found from the last 30 days.', syncedCount: 0 });
@@ -3370,7 +3372,8 @@ apiRouter.post('/sync-workouts', async (req, res) => {
         const start = new Date(log.startTime);
         const end = new Date(log.endTime);
         const diffMs = end - start;
-        if (diffMs > 0) {
+        // An end time mistyped years ahead is not a duration; keep the parsed one.
+        if (diffMs > 0 && diffMs <= MAX_WORKOUT_HOURS * 60 * 60 * 1000) {
           durationHours = Number((diffMs / (1000 * 60 * 60)).toFixed(2));
           // If we have a real duration, re-estimate calories based on it if the AI inferred a very different duration
           if (Math.abs(durationHours - parsed.durationHours) > 0.2) {

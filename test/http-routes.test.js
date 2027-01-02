@@ -1199,6 +1199,40 @@ test('workout sync imports separate same-day finished sessions and excludes unfi
   }
 });
 
+test('workout sync leaves out a log dated where it cannot be stored and ignores an impossible end time', routeTestOptions, async () => {
+  resetCalls();
+  const originalFetch = global.fetch;
+  const originalWorkoutAddResult = workoutAddResult;
+  process.env.INTERNAL_SYNC_SECRET = 'route-test-secret';
+  process.env.WORKOUT_API_URL = 'http://workout.test';
+  await fakeDb.replaceIntegrationDataPermissions(fakeUser.id, 'workout_planner', [{ dataType: 'workouts', readEnabled: true, writeEnabled: false }]);
+  workoutAddResult = { id: 43, created: true };
+  const start = new Date().toISOString();
+  global.fetch = async (input, options) => {
+    if (String(input) === 'http://workout.test/logs') {
+      return new Response(JSON.stringify([
+        { id: 'far-future', name: 'Mistyped year', status: 'finished', startTime: '2300-01-01T10:00:00Z', exerciseItems: [] },
+        { id: 'long-end', name: 'Mistyped end', status: 'finished', startTime: start, endTime: '2300-01-01T10:00:00Z', exerciseItems: [] },
+        { id: 'normal', name: 'Lift', status: 'finished', startTime: start, endTime: new Date(Date.parse(start) + 90 * 60000).toISOString(), exerciseItems: [] }
+      ]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input, options);
+  };
+
+  try {
+    const { res, body } = await request('/api/sync-workouts', { method: 'POST' });
+    assert.equal(res.status, 200);
+    assert.equal(body.syncedCount, 2);
+    const saved = calls.filter((call) => call.name === 'addWorkoutEntry').map((call) => call.payload);
+    assert.deepEqual(saved.map((row) => row.externalId), ['long-end', 'normal']);
+    assert.equal(saved[0].durationHours, 0.5, 'the parsed duration stands when the end time is not believable');
+    assert.equal(saved[1].durationHours, 1.5);
+  } finally {
+    global.fetch = originalFetch;
+    workoutAddResult = originalWorkoutAddResult;
+  }
+});
+
 test('weekly recap route is wired through real middleware', routeTestOptions, async () => {
   resetCalls();
   const recap = await request('/api/coach/weekly-recap');
