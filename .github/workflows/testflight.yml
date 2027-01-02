@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: 22
 
-      - uses: jimgreco/release-tools/ios/prepare@bfd9d14bb12907b74bceaa28b7c0382fb3549ea6
+      - uses: jimgreco/release-tools/ios/prepare@17c094978c588c82c4cf2340d6e5477ea000ee7b
         with:
           policy: .github/scripts/release-policy.json
           xcode-candidates: /Applications/Xcode.app
@@ -40,7 +40,7 @@ jobs:
       # No configure-plist step: Info.plist values come from build settings below,
       # and the artifact check enforces APIBaseURL/AppBuild/GitCommitHash
       # (policy mainInfoPlist).
-      - uses: jimgreco/release-tools/ios/upload@bfd9d14bb12907b74bceaa28b7c0382fb3549ea6
+      - uses: jimgreco/release-tools/ios/upload@17c094978c588c82c4cf2340d6e5477ea000ee7b
         with:
           project: ios/DailyMacros/DailyMacros.xcodeproj
           scheme: DailyMacros
@@ -50,5 +50,5 @@ jobs:
             APP_BUILD=@BUILD_NUMBER@
             GIT_COMMIT_HASH=@GIT_SHA7@
 
-      - uses: jimgreco/release-tools/ios/cleanup@bfd9d14bb12907b74bceaa28b7c0382fb3549ea6
+      - uses: jimgreco/release-tools/ios/cleanup@17c094978c588c82c4cf2340d6e5477ea000ee7b
         if: always()
