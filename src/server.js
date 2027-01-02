@@ -1,4 +1,5 @@
 const { fiberValue, scaleFiber } = require('./fiber');
+const { isStorableInstant, MAX_WORKOUT_HOURS } = require('./plausible-values');
 const { buildRecovery } = require('./recovery');
 // --- Macro Tracker Server ---
 // Last Deployed: 2026-04-03
@@ -1297,7 +1298,7 @@ function normalizeConfidence(value, fieldName) {
 function normalizeIsoDateTime(value, fieldName, fallback = todayIsoString()) {
   const raw = value || fallback;
   const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) {
+  if (!isStorableInstant(date)) {
     throw new Error(`${fieldName} must be a valid date/time.`);
   }
   return date.toISOString();
@@ -3341,7 +3342,9 @@ apiRouter.post('/sync-workouts', async (req, res) => {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     const filteredLogs = logs.filter(l =>
       (!l.status || l.status === 'finished') && (l.id || l._id || l.uuid)
-      && new Date(l.startTime || l.date) >= thirtyDaysAgo);
+      && new Date(l.startTime || l.date) >= thirtyDaysAgo
+      // A log dated where it cannot be stored is left out, so it cannot stop the others.
+      && isStorableInstant(new Date(l.startTime || l.date)));
 
     if (filteredLogs.length === 0) {
       return res.json({ message: 'No workouts found from the last 30 days.', syncedCount: 0 });
@@ -3369,7 +3372,8 @@ apiRouter.post('/sync-workouts', async (req, res) => {
         const start = new Date(log.startTime);
         const end = new Date(log.endTime);
         const diffMs = end - start;
-        if (diffMs > 0) {
+        // An end time mistyped years ahead is not a duration; keep the parsed one.
+        if (diffMs > 0 && diffMs <= MAX_WORKOUT_HOURS * 60 * 60 * 1000) {
           durationHours = Number((diffMs / (1000 * 60 * 60)).toFixed(2));
           // If we have a real duration, re-estimate calories based on it if the AI inferred a very different duration
           if (Math.abs(durationHours - parsed.durationHours) > 0.2) {
@@ -3638,7 +3642,7 @@ apiRouter.delete('/saved-items/:id', async (req, res) => {
 
 apiRouter.post('/quick-add', async (req, res) => {
   try {
-    const consumedAt = req.body.consumedAt || todayIsoString();
+    const consumedAt = normalizeIsoDateTime(req.body.consumedAt, 'consumedAt');
     const entry = await quickAddFromSaved(
       userIdFromReq(req),
       req.body.savedItemId,
@@ -4100,6 +4104,9 @@ apiRouter.get('/health-metrics', async (req, res) => {
     });
     return res.json(buildHealthMetricsResponse(scope, rows, window));
   } catch (error) {
+    if (error && /^tz must be /.test(error.message || '')) {
+      return sendError(req, res, 400, error.message);
+    }
     return sendError(req, res, 500, 'Unable to load Apple Health metrics.', error);
   }
 });
@@ -4674,6 +4681,14 @@ app.use((req, res) => {
 app.use((error, req, res, next) => {
   if (res.headersSent) {
     return next(error);
+  }
+  // body-parser reports a malformed, oversized or badly encoded body with its own 4xx status.
+  if (typeof error.type === 'string' && Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
+    const message = error.status === 413 ? 'Request body is too large.' : 'Request body could not be read.';
+    if (req.originalUrl && req.originalUrl.startsWith('/api/')) {
+      return sendError(req, res, error.status, message);
+    }
+    return res.status(error.status).type('text').send(message);
   }
   logServerError(req, error, { status: 500 });
   if (req.originalUrl && req.originalUrl.startsWith('/api/')) {

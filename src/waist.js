@@ -1,3 +1,4 @@
+const { isStorableInstant } = require('./plausible-values');
 const METHODS = new Set(['navel_relaxed', 'midpoint_relaxed']);
 
 function normalizeWaist(payload = {}) {
@@ -8,7 +9,7 @@ function normalizeWaist(payload = {}) {
       || readings.some(v => typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v * (unit === 'in' ? 2.54 : 1) > 400)) {
     throw new Error('Enter one or two positive waist readings (up to 400 cm).');
   }
-  if (typeof loggedAt !== 'string' || !/(Z|[+-]\d{2}:\d{2})$/.test(loggedAt) || !Number.isFinite(Date.parse(loggedAt))) {
+  if (typeof loggedAt !== 'string' || !/(Z|[+-]\d{2}:\d{2})$/.test(loggedAt) || !isStorableInstant(new Date(loggedAt))) {
     throw new Error('Enter a valid measurement date and time with timezone.');
   }
   if (payload.notes != null && (typeof payload.notes !== 'string' || payload.notes.length > 300)) {

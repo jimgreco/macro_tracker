@@ -1,3 +1,4 @@
+const { isStorableInstant, MAX_WORKOUT_HOURS, MAX_WORKOUT_CALORIES } = require('./plausible-values');
 // HealthKit transport evidence is deliberately separate from user annotations.
 const GRACE_MS = 72 * 60 * 60 * 1000;
 function metadata(value) {
@@ -99,10 +100,10 @@ async function projectWorkout(client, userId, document) {
     return;
   }
   const data = canonical.normalized_data;
-  if (!(data.durationSeconds > 0) || !Number.isFinite(Date.parse(data.startDateTime))) return;
+  if (!(data.durationSeconds > 0) || data.durationSeconds > MAX_WORKOUT_HOURS * 3600 || !isStorableInstant(new Date(data.startDateTime))) return;
   const description = String(data.label || data.activity || 'Oura workout').slice(0, 500);
   const intensity = ['low', 'medium', 'high'].includes(data.intensity) ? data.intensity : 'medium';
-  const values = [userId, description, intensity, data.durationSeconds / 3600, Math.max(0, Number(data.calories) || 0), data.startDateTime, document.provider_document_id];
+  const values = [userId, description, intensity, data.durationSeconds / 3600, Math.min(MAX_WORKOUT_CALORIES, Math.max(0, Number(data.calories) || 0)), data.startDateTime, document.provider_document_id];
   if (row) {
     await client.query(`UPDATE workout_entries SET description = $2,intensity = $3,duration_hours = $4,
       calories_burned = $5,logged_at = $6,deleted_at = NULL WHERE user_id = $1 AND source = 'oura' AND external_id = $7`, values);
@@ -116,7 +117,7 @@ async function importHealthKit(pool, userId, kind, payload) {
   const start = new Date(payload.loggedAt);
   const duration = Number(payload.durationHours);
   const externalId = String(payload.externalId || '').trim();
-  if (!Number.isFinite(start.getTime()) || new Date(evidence.endedAt) <= start || !externalId || externalId.length > 255 ||
+  if (!isStorableInstant(start) || !isStorableInstant(new Date(evidence.endedAt)) || new Date(evidence.endedAt) <= start || !externalId || externalId.length > 255 ||
       !Number.isFinite(duration) || duration <= 0 || duration > 24) throw new Error('Invalid HealthKit session.');
   const table = kind === 'sleep' ? 'sleep_entries' : 'workout_entries';
   const client = await pool.connect();
@@ -167,7 +168,7 @@ async function importHealthKit(pool, userId, kind, payload) {
           VALUES ($1,$2,0,$3,'healthkit',$4,$5::jsonb) RETURNING id`, [userId,duration,start,externalId,JSON.stringify(evidence)])
         : await client.query(`INSERT INTO workout_entries (user_id,description,intensity,duration_hours,calories_burned,logged_at,source,external_id,healthkit_metadata)
           VALUES ($1,$2,$3,$4,$5,$6,'healthkit',$7,$8::jsonb) RETURNING id`,
-        [userId,String(payload.description || 'Workout').slice(0,500),payload.intensity || 'medium',duration,Math.max(0,Number(payload.caloriesBurned)||0),start,externalId,JSON.stringify(evidence)]);
+        [userId,String(payload.description || 'Workout').slice(0,500),payload.intensity || 'medium',duration,Math.min(MAX_WORKOUT_CALORIES,Math.max(0,Number(payload.caloriesBurned)||0)),start,externalId,JSON.stringify(evidence)]);
       id = result.rows[0].id;
     }
     if (direct) await mergeDocument(client, userId, kind, direct);
