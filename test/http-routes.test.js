@@ -916,6 +916,39 @@ test('bulk entries route preserves source metadata and applies corrections', rou
   assert.equal(latestCall('addEntries').payload.rows[0].confidence, 0.7);
 });
 
+test('dates the app cannot show are refused before anything is stored', routeTestOptions, async () => {
+  const item = { itemName: 'Yogurt', quantity: 1, unit: 'serving', calories: 120, protein: 18, carbs: 8, fat: 0 };
+  // JavaScript parses all of these; one stored entry with such a date made the dashboard fail.
+  for (const consumedAt of ['+275760-09-13T00:00:00.000Z', '-000001-01-01T00:00:00.000Z', '0001-01-01T00:00:00Z', '9999-12-31T23:59:59Z']) {
+    resetCalls();
+    dbInvocations.length = 0;
+    const bulk = await request('/api/entries/bulk', { method: 'POST', body: JSON.stringify({ consumedAt, items: [item] }) });
+    assert.equal(bulk.res.status, 400, consumedAt);
+    assert.equal(latestCall('addEntries'), undefined);
+    const perItem = await request('/api/entries/bulk', { method: 'POST', body: JSON.stringify({ items: [{ ...item, consumedAt }] }) });
+    assert.equal(perItem.res.status, 400, consumedAt);
+    const quick = await request('/api/quick-add', { method: 'POST', body: JSON.stringify({ savedItemId: 1, multiplier: 1, consumedAt }) });
+    assert.equal(quick.res.status, 400, consumedAt);
+    assert.equal(dbInvocations.includes('quickAddFromSaved'), false);
+  }
+  const quick = await request('/api/quick-add', { method: 'POST', body: JSON.stringify({ savedItemId: 1, multiplier: 1, consumedAt: '2026-06-11T12:00:00-04:00' }) });
+  assert.equal(quick.res.status, 200);
+  const today = await request('/api/quick-add', { method: 'POST', body: JSON.stringify({ savedItemId: 1, multiplier: 1 }) });
+  assert.equal(today.res.status, 200);
+});
+
+test('a request body that cannot be read is a 400, and a bad timezone on health metrics too', routeTestOptions, async () => {
+  for (const body of ['{', 'null', '"text"', '5']) {
+    const { res, body: reply } = await request('/api/weights', { method: 'POST', body });
+    assert.equal(res.status, 400, body);
+    assert.equal(reply.error, 'Request body could not be read.');
+  }
+  const metrics = await request('/api/health-metrics?tz=Mars/Phobos');
+  assert.equal(metrics.res.status, 400);
+  assert.equal(metrics.body.error, 'tz must be a valid IANA timezone.');
+  assert.equal((await request(`/api/health-metrics?tz=${'x'.repeat(200)}`)).res.status, 400);
+});
+
 test('bulk meal saves validate every Quick Add before persisting entries', routeTestOptions, async () => {
   const payload = { consumedAt: '2026-06-11T12:00:00Z', items: [
     { itemName: 'Yogurt', quantity: 1, unit: 'serving', calories: 120, protein: 18, carbs: 8, fat: 0 }

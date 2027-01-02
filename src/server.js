@@ -1,4 +1,5 @@
 const { fiberValue, scaleFiber } = require('./fiber');
+const { isStorableInstant } = require('./plausible-values');
 const { buildRecovery } = require('./recovery');
 // --- Macro Tracker Server ---
 // Last Deployed: 2026-04-03
@@ -1297,7 +1298,7 @@ function normalizeConfidence(value, fieldName) {
 function normalizeIsoDateTime(value, fieldName, fallback = todayIsoString()) {
   const raw = value || fallback;
   const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) {
+  if (!isStorableInstant(date)) {
     throw new Error(`${fieldName} must be a valid date/time.`);
   }
   return date.toISOString();
@@ -3638,7 +3639,7 @@ apiRouter.delete('/saved-items/:id', async (req, res) => {
 
 apiRouter.post('/quick-add', async (req, res) => {
   try {
-    const consumedAt = req.body.consumedAt || todayIsoString();
+    const consumedAt = normalizeIsoDateTime(req.body.consumedAt, 'consumedAt');
     const entry = await quickAddFromSaved(
       userIdFromReq(req),
       req.body.savedItemId,
@@ -4100,6 +4101,9 @@ apiRouter.get('/health-metrics', async (req, res) => {
     });
     return res.json(buildHealthMetricsResponse(scope, rows, window));
   } catch (error) {
+    if (error && /^tz must be /.test(error.message || '')) {
+      return sendError(req, res, 400, error.message);
+    }
     return sendError(req, res, 500, 'Unable to load Apple Health metrics.', error);
   }
 });
@@ -4674,6 +4678,14 @@ app.use((req, res) => {
 app.use((error, req, res, next) => {
   if (res.headersSent) {
     return next(error);
+  }
+  // body-parser reports a malformed, oversized or badly encoded body with its own 4xx status.
+  if (typeof error.type === 'string' && Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
+    const message = error.status === 413 ? 'Request body is too large.' : 'Request body could not be read.';
+    if (req.originalUrl && req.originalUrl.startsWith('/api/')) {
+      return sendError(req, res, error.status, message);
+    }
+    return res.status(error.status).type('text').send(message);
   }
   logServerError(req, error, { status: 500 });
   if (req.originalUrl && req.originalUrl.startsWith('/api/')) {

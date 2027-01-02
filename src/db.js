@@ -1,4 +1,5 @@
 const { fiberValue, scaleFiber, fiberSummary } = require('./fiber');
+const { isStorableInstant, MAX_WEIGHT, MAX_WORKOUT_HOURS, MAX_WORKOUT_CALORIES } = require('./plausible-values');
 const healthReconciliation = require('./health-reconciliation');
 const { initCheckinDb } = require('./checkins');
 const { initWaistDb, createWaistStore } = require('./waist');
@@ -3105,11 +3106,11 @@ function normalizeExternalId(externalId, label = 'Workout') {
 async function addWeightEntry(userId, payload) {
   const rawWeight = String(payload.weight ?? '').trim().replace(',', '.');
   const weight = Number(rawWeight);
-  if (!Number.isFinite(weight) || weight <= 0) {
-    throw new Error('Weight must be greater than 0.');
+  if (!Number.isFinite(weight) || weight <= 0 || weight > MAX_WEIGHT) {
+    throw new Error(weight > MAX_WEIGHT ? `Weight must be ${MAX_WEIGHT} or less.` : 'Weight must be greater than 0.');
   }
   const loggedAt = new Date(payload.loggedAt || new Date().toISOString());
-  if (Number.isNaN(loggedAt.getTime())) {
+  if (!isStorableInstant(loggedAt)) {
     throw new Error('Invalid loggedAt value.');
   }
   const source = normalizeHealthEntrySource(payload.source, 'Weight');
@@ -3140,11 +3141,11 @@ async function addWeightEntry(userId, payload) {
 async function updateWeightEntry(userId, id, payload) {
   const rawWeight = String(payload.weight ?? '').trim().replace(',', '.');
   const weight = Number(rawWeight);
-  if (!Number.isFinite(weight) || weight <= 0) {
-    throw new Error('Weight must be greater than 0.');
+  if (!Number.isFinite(weight) || weight <= 0 || weight > MAX_WEIGHT) {
+    throw new Error(weight > MAX_WEIGHT ? `Weight must be ${MAX_WEIGHT} or less.` : 'Weight must be greater than 0.');
   }
   const loggedAt = new Date(payload.loggedAt || new Date().toISOString());
-  if (Number.isNaN(loggedAt.getTime())) {
+  if (!isStorableInstant(loggedAt)) {
     throw new Error('Invalid loggedAt value.');
   }
   const source = payload.source == null ? null : normalizeHealthEntrySource(payload.source, 'Weight');
@@ -3345,14 +3346,14 @@ async function addWorkoutEntry(userId, payload) {
   const caloriesBurned = Number(payload.caloriesBurned);
   const source = normalizeWorkoutSource(payload.source);
   const externalId = normalizeExternalId(payload.externalId ?? payload.external_id);
-  if (!Number.isFinite(durationHours) || durationHours <= 0) {
-    throw new Error('Workout duration must be greater than 0 hours.');
+  if (!Number.isFinite(durationHours) || durationHours <= 0 || durationHours > MAX_WORKOUT_HOURS) {
+    throw new Error(durationHours > MAX_WORKOUT_HOURS ? `Workout duration must be ${MAX_WORKOUT_HOURS} hours or less.` : 'Workout duration must be greater than 0 hours.');
   }
-  if (!Number.isFinite(caloriesBurned) || caloriesBurned < 0) {
-    throw new Error('Calories burned must be 0 or greater.');
+  if (!Number.isFinite(caloriesBurned) || caloriesBurned < 0 || caloriesBurned > MAX_WORKOUT_CALORIES) {
+    throw new Error(caloriesBurned > MAX_WORKOUT_CALORIES ? `Calories burned must be ${MAX_WORKOUT_CALORIES} or less.` : 'Calories burned must be 0 or greater.');
   }
   const loggedAt = new Date(payload.loggedAt || new Date().toISOString());
-  if (Number.isNaN(loggedAt.getTime())) {
+  if (!isStorableInstant(loggedAt)) {
     throw new Error('Invalid workout loggedAt value.');
   }
 
@@ -3389,14 +3390,14 @@ async function updateWorkoutEntry(userId, id, payload) {
   const caloriesBurned = Number(payload.caloriesBurned);
   const source = payload.source == null ? null : normalizeWorkoutSource(payload.source);
   const externalId = payload.externalId == null && payload.external_id == null ? null : normalizeExternalId(payload.externalId ?? payload.external_id);
-  if (!Number.isFinite(durationHours) || durationHours <= 0) {
-    throw new Error('Workout duration must be greater than 0 hours.');
+  if (!Number.isFinite(durationHours) || durationHours <= 0 || durationHours > MAX_WORKOUT_HOURS) {
+    throw new Error(durationHours > MAX_WORKOUT_HOURS ? `Workout duration must be ${MAX_WORKOUT_HOURS} hours or less.` : 'Workout duration must be greater than 0 hours.');
   }
-  if (!Number.isFinite(caloriesBurned) || caloriesBurned < 0) {
-    throw new Error('Calories burned must be 0 or greater.');
+  if (!Number.isFinite(caloriesBurned) || caloriesBurned < 0 || caloriesBurned > MAX_WORKOUT_CALORIES) {
+    throw new Error(caloriesBurned > MAX_WORKOUT_CALORIES ? `Calories burned must be ${MAX_WORKOUT_CALORIES} or less.` : 'Calories burned must be 0 or greater.');
   }
   const loggedAt = new Date(payload.loggedAt || new Date().toISOString());
-  if (Number.isNaN(loggedAt.getTime())) {
+  if (!isStorableInstant(loggedAt)) {
     throw new Error('Invalid workout loggedAt value.');
   }
 
@@ -3510,7 +3511,7 @@ function normalizeActivityType(type) {
 async function addSexualActivityEntry(userId, payload) {
   const type = normalizeActivityType(payload.type);
   const loggedAt = new Date(payload.loggedAt || new Date().toISOString());
-  if (Number.isNaN(loggedAt.getTime())) {
+  if (!isStorableInstant(loggedAt)) {
     throw new Error('Invalid loggedAt value.');
   }
   const source = normalizeHealthEntrySource(payload.source, 'Sexual activity');
@@ -3541,7 +3542,7 @@ async function addSexualActivityEntry(userId, payload) {
 async function updateSexualActivityEntry(userId, id, payload) {
   const type = normalizeActivityType(payload.type);
   const loggedAt = new Date(payload.loggedAt || new Date().toISOString());
-  if (Number.isNaN(loggedAt.getTime())) {
+  if (!isStorableInstant(loggedAt)) {
     throw new Error('Invalid loggedAt value.');
   }
   const source = payload.source == null ? null : normalizeHealthEntrySource(payload.source, 'Sexual activity');
@@ -3680,7 +3681,7 @@ async function addSleepEntry(userId, payload) {
     throw new Error('Duration must be between 0 and 24 hours.');
   }
   const loggedAt = new Date(payload.loggedAt || new Date().toISOString());
-  if (Number.isNaN(loggedAt.getTime())) {
+  if (!isStorableInstant(loggedAt)) {
     throw new Error('Invalid loggedAt value.');
   }
 
@@ -3818,7 +3819,7 @@ async function updateSleepEntry(userId, id, payload) {
     throw new Error('Duration must be between 0 and 24 hours.');
   }
   const loggedAt = new Date(payload.loggedAt || new Date().toISOString());
-  if (Number.isNaN(loggedAt.getTime())) {
+  if (!isStorableInstant(loggedAt)) {
     throw new Error('Invalid loggedAt value.');
   }
 

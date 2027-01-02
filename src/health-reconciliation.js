@@ -1,3 +1,4 @@
+const { isStorableInstant } = require('./plausible-values');
 // HealthKit transport evidence is deliberately separate from user annotations.
 const GRACE_MS = 72 * 60 * 60 * 1000;
 function metadata(value) {
@@ -116,7 +117,7 @@ async function importHealthKit(pool, userId, kind, payload) {
   const start = new Date(payload.loggedAt);
   const duration = Number(payload.durationHours);
   const externalId = String(payload.externalId || '').trim();
-  if (!Number.isFinite(start.getTime()) || new Date(evidence.endedAt) <= start || !externalId || externalId.length > 255 ||
+  if (!isStorableInstant(start) || !isStorableInstant(new Date(evidence.endedAt)) || new Date(evidence.endedAt) <= start || !externalId || externalId.length > 255 ||
       !Number.isFinite(duration) || duration <= 0 || duration > 24) throw new Error('Invalid HealthKit session.');
   const table = kind === 'sleep' ? 'sleep_entries' : 'workout_entries';
   const client = await pool.connect();
